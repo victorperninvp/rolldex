@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e12">
+<title>Rolldex · JJB no-gi</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='9' r='6' fill='%23e0362c'/%3E%3Ccircle cx='23' cy='12' r='5' fill='%2394a3b0'/%3E%3Ccircle cx='13' cy='24' r='5' fill='%2394a3b0'/%3E%3Cpath d='M13 11l6 1M11 14l2 5M20 16l-4 5' stroke='%2394a3b0' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+/*
+ VOICE   : carnet de coach, direct, tutoiement — comme Rockédex.
+ IDEA    : la carte de jeu qu'on dessine au bord du tapis : territoires (zones), positions, flèches.
+ PICTURE : le graphe plein cadre ; fiche, filtres et enchaînement se posent par-dessus.
+ COLOUR  : tapis sombre ou blanc de salle, une seule couleur vive (rouge « tap ») pour la sélection.
+ TYPE    : Barlow Condensed (affiche de combat) pour les titres, Barlow pour le reste.
+*/
+:root{color-scheme:light dark;
+ --bg:light-dark(#eef0ee,#0b0e12);--mat:light-dark(#e7eae7,#0d1116);
+ --surface:light-dark(#ffffff,#141a21);--surface-2:light-dark(#f1f3f1,#1b232c);--surface-3:light-dark(#e2e6e3,#26303b);
+ --line:light-dark(rgba(18,28,38,.12),rgba(150,170,190,.16));--line-strong:light-dark(#c8cfcb,#313d49);
+ --ink:light-dark(#12161b,#e9eef3);--ink-soft:light-dark(#56616b,#95a3b0);
+ --accent:#e0362c;--accent-2:light-dark(#b8261e,#ff5a4f);
+ --shadow:0 18px 44px light-dark(rgba(20,30,40,.16),rgba(0,0,0,.55));
+ --r:12px;--r-sm:8px;--panel-w:320px;--details-w:400px;
+ --font:Barlow,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+ --display:"Barlow Condensed",Barlow,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template-rows:auto 1fr auto;height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+a{color:inherit}
+
+/* boutons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 13px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface-2);cursor:pointer;font-weight:600;font-size:14px;line-height:1.1;white-space:nowrap;transition:background .15s,border-color .15s;text-decoration:none}
+.btn:hover{background:var(--surface-3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-2);border-color:var(--accent-2)}
+.btn.ghost{background:transparent}
+.btn.small{min-height:32px;padding:5px 10px;font-size:13px}
+.btn[disabled]{opacity:.45;cursor:default}
+.btn[aria-pressed=true],.btn[aria-expanded=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#filter-toggle[aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--ink-soft);cursor:pointer}
+.icon-btn:hover{background:var(--surface-3);color:var(--ink)}
+.icon-btn[disabled]{opacity:.3;cursor:default;background:transparent}
+
+/* barre du haut */
+#topbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;background:var(--surface);border-bottom:1px solid var(--line);position:relative;z-index:50}
+.brand{display:flex;align-items:baseline;gap:6px;margin-right:auto;padding:0 4px}
+.brand b{font:700 25px/1 var(--display);letter-spacing:.01em}
+.brand b i{font-style:normal;color:var(--accent)}
+.brand span{font:600 13px/1 var(--font);color:var(--ink-soft)}
+.seg{display:inline-flex;padding:3px;gap:2px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-2)}
+.seg button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 11px;border:0;border-radius:7px;background:transparent;cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;color:var(--ink-soft)}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true],.seg button[aria-checked=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;line-height:20px;text-align:center}
+#filter-toggle[aria-expanded=true] .badge{background:#fff;color:var(--accent)}
+
+/* scène */
+#stage{position:relative;overflow:hidden;background:var(--mat);
+ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:120px 120px}
+#graph{position:absolute;inset:0}
+#list-view{position:absolute;inset:0;overflow:auto;padding:18px max(3vw,14px) 90px;background:var(--bg)}
+.view-list #graph,.view-graph #list-view{visibility:hidden}
+.view-list #display-box,.view-list #legend{display:none}
+#empty{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);max-width:min(420px,86vw);padding:18px 20px;border:1px dashed var(--line-strong);border-radius:var(--r);background:var(--surface);text-align:center;color:var(--ink-soft);z-index:5}
+#empty p{margin:0 0 12px}
+#empty strong{display:block;font:700 22px/1.1 var(--display);color:var(--ink);margin-bottom:6px}
+
+/* affichage + légende */
+#display-box{position:absolute;left:12px;bottom:12px;z-index:20;display:flex;gap:6px}
+#display-menu{position:absolute;left:0;bottom:48px;width:270px;max-height:calc(100dvh - 200px);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+#display-menu h4,.legend h4{margin:0 0 6px;font-size:12px;font-weight:700;color:var(--ink-soft)}
+#display-menu h4:not(:first-child){margin-top:12px}
+#display-menu label{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:6px;cursor:pointer;font-size:14px}
+#display-menu label:hover{background:var(--surface-2)}
+#display-menu label small{color:var(--ink-soft);margin-left:auto;font-size:12px}
+#display-menu input{accent-color:var(--accent);width:16px;height:16px;flex:none}
+#legend{position:absolute;left:12px;bottom:60px;z-index:15;width:204px;max-width:60vw;max-height:calc(100% - 140px);overflow:auto;padding:9px 10px;border:1px solid var(--line);border-radius:var(--r);background:color-mix(in srgb,var(--surface) 92%,transparent);font-size:13px}
+.legend+.legend{margin-top:10px}
+.legend button{display:flex;align-items:center;gap:8px;width:100%;padding:2px 4px;border:0;border-radius:5px;background:transparent;cursor:pointer;text-align:left;font-size:13px;line-height:1.35}
+.legend button:hover{background:var(--surface-2)}
+.legend button.on{font-weight:700}
+.legend .key{display:flex;align-items:center;gap:8px;padding:2px 4px;color:var(--ink-soft);font-size:12.5px}
+.sw{width:12px;height:12px;border-radius:50%;flex:none;border:2px solid var(--sw-b,transparent);background:var(--sw)}
+.sw.line{width:18px;height:4px;border-radius:2px;border:0}
+.sw.dash{width:18px;height:0;border:0;border-top:2px dashed var(--ink-soft);border-radius:0;background:none}
+#legend-toggle{display:none}
+
+/* barres flottantes */
+.floating-bar{position:absolute;z-index:25;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+#edit-bar{top:12px;left:12px;max-width:calc(100% - 24px)}
+.details-open #edit-bar{max-width:calc(100% - 48px - var(--details-w))}
+#layout-bar{bottom:12px;left:50%;transform:translateX(-50%);justify-content:center;max-width:calc(100% - 24px)}
+.bar-text{padding:0 6px;font-size:13px;color:var(--ink-soft)}
+.bar-text strong{color:var(--ink)}
+#save-status{font-size:12px;color:var(--ink-soft);padding:0 6px}
+#save-status.err{color:var(--accent)}
+
+/* enchaînement */
+#path-panel{position:absolute;top:12px;left:12px;z-index:27;width:340px;max-width:calc(100% - 24px);max-height:calc(100% - 90px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+.edit-on #path-panel{top:70px}
+#path-panel .panel-head{padding:8px 8px 8px 14px}
+#path-panel .panel-head h3{font-size:22px}
+.path-body{overflow:auto;padding:10px 14px 14px}
+.path-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:end}
+.steps{margin:12px 0 0;padding:0;list-style:none;counter-reset:s}
+.steps li{position:relative;padding:0 0 0 30px;margin:0 0 4px}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:7px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font:700 12px/22px var(--font);text-align:center}
+.steps li.start::before{content:"";counter-increment:none;background:var(--ink-soft);width:10px;height:10px;left:6px;top:13px}
+.path-on #legend{display:none}
+#path-edit{display:none}
+#path-panel.compact .path-form{display:none}
+#path-panel.compact #path-edit{display:inline-flex}
+.path-msg{margin:12px 0 0;font-size:14px;color:var(--ink-soft)}
+
+/* tiroir de filtres */
+#scrim{position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:29}
+#filters{position:absolute;top:0;left:0;bottom:0;width:var(--panel-w);z-index:30;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--line);box-shadow:var(--shadow);transform:translateX(-105%);transition:transform .22s ease;visibility:hidden}
+#filters.open{transform:none;visibility:visible}
+.panel-head{display:flex;align-items:center;gap:8px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--line)}
+.panel-head h3{margin:0 auto 0 0;font:700 24px/1 var(--display)}
+.filter-scroll{flex:1;overflow:auto;padding:4px 16px 16px}
+.fsec{padding:14px 0;border-bottom:1px solid var(--line)}
+.fsec:last-child{border-bottom:0}
+.fsec h4{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink-soft)}
+.fsec .seg{display:flex}.fsec .seg button{flex:1;justify-content:center}
+.hint{margin:8px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.search{display:flex;align-items:center;gap:6px;padding:0 6px 0 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface-2)}
+.search input{flex:1;min-height:40px;border:0;background:transparent;font-size:16px;outline:0}
+select.field,input.field,textarea.field{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface-2);font-size:16px}
+textarea.field{min-height:150px;resize:vertical;line-height:1.45}
+#filter-scope{margin-top:8px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:16px;background:var(--surface-2);cursor:pointer;font-size:13.5px;font-weight:500;user-select:none;-webkit-user-select:none}
+.chip:hover{border-color:var(--ink-soft)}
+.chip .sw{width:10px;height:10px;border:0}
+.chip[data-state=in]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip[data-state=out]{text-decoration:line-through;border-style:dashed;color:var(--ink-soft);background:transparent}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.attr-group+.attr-group{margin-top:14px}
+.attr-group h5{margin:0 0 6px;font-size:13px;font-weight:600}
+.attr-group h5 small{color:var(--ink-soft);font-weight:500}
+.picker{position:relative}
+.picker+.picker{margin-top:12px}
+.picker label{display:block;font-size:13px;margin-bottom:4px}
+.dropdown{position:absolute;left:0;right:0;top:100%;z-index:5;max-height:240px;overflow:auto;margin:4px 0 0;padding:4px;list-style:none;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow)}
+.dropdown li{padding:8px 10px;border-radius:6px;cursor:pointer;font-size:14px}
+.dropdown li:hover,.dropdown li.act{background:var(--surface-2)}
+.picker .chips{margin-top:6px}
+.panel-foot{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line)}
+.panel-foot span{flex:1;font-size:13px;color:var(--ink-soft)}
+
+/* fiche */
+#details{position:absolute;top:12px;right:12px;bottom:12px;width:var(--details-w);z-index:28;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+#details-handle{display:none}
+.details-head{display:flex;align-items:flex-start;gap:4px;padding:10px 8px 8px;border-bottom:1px solid var(--line)}
+.details-head h3{flex:1;margin:6px 4px 0;font:700 28px/1.04 var(--display);text-wrap:balance}
+.kind{display:block;font:600 12.5px/1.2 var(--font);color:var(--ink-soft);margin-bottom:3px}
+.details-body{flex:1;overflow:auto;padding:12px 16px 20px}
+.details-body h4{margin:18px 0 8px;font-size:13px;font-weight:700;color:var(--ink-soft)}
+.details-body h4:first-child{margin-top:4px}
+.route{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:14px}
+.route .arrow{color:var(--ink-soft)}
+.elink{display:inline;padding:0;border:0;background:none;color:inherit;font-weight:600;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px;cursor:pointer}
+.poslink{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:16px;background:var(--surface-2);font-size:13.5px;font-weight:600;cursor:pointer}
+.poslink:hover{border-color:var(--ink-soft)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.tools{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0}
+.pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:14px;font-size:13px;font-weight:600;background:var(--pill-bg);color:var(--pill-ink);border:1px solid var(--pill-b);white-space:nowrap}
+.stars{color:var(--accent);letter-spacing:1px;font-size:15px;white-space:nowrap}
+.stars .off{color:var(--line-strong)}
+.linkish{border:0;background:none;padding:2px 0;color:var(--ink-soft);font-weight:600;font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.linkish:hover{color:var(--ink)}
+.rich{font-size:15.5px}
+.rich p{margin:0 0 10px}
+.rich ul{margin:0 0 10px;padding-left:20px}
+.rich li{margin:3px 0}
+.gloss{text-decoration:underline dotted var(--ink-soft);text-underline-offset:3px;cursor:help}
+.gloss::after{content:"?";font-size:.7em;vertical-align:super;color:var(--accent);margin-left:1px}
+.moves{display:flex;flex-direction:column;gap:2px}
+.move{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;border:0;border-radius:7px;background:transparent;text-align:left;cursor:pointer;font-size:14px}
+.move:hover{background:var(--surface-2)}
+.move .t{font-weight:600}
+.move .to{color:var(--ink-soft);margin-left:auto;text-align:right;font-size:13px}
+.vcard{padding:9px 11px;border:1px solid var(--line);border-left:4px solid var(--vc);border-radius:8px;margin-bottom:8px;font-size:14px}
+.vcard b{display:block}
+.vcard small{color:var(--ink-soft)}
+.code-chip{display:inline-block;margin:2px 0 0;padding:1px 7px;border-radius:6px;background:var(--surface-3);font:500 12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--ink-soft)}
+.mylabels .chip[aria-pressed=true]{background:var(--pill-bg);border-color:var(--pill-b);color:var(--pill-ink);font-weight:700}
+
+/* liste */
+.list-wrap{max-width:900px;margin:0 auto}
+@media (min-width:821px){.details-open #list-view{padding-right:calc(var(--details-w) + 36px)}}
+.lgroup{margin:0 0 22px}
+.lgroup h3{display:flex;align-items:center;gap:10px;margin:0 0 6px;font:700 22px/1.1 var(--display)}
+.lgroup h3 button{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.lgroup h3 small{font:500 13px var(--font);color:var(--ink-soft)}
+.lgroup.faded{opacity:.45}
+.lrows{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 12px;width:100%;padding:10px 14px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;cursor:pointer}
+.lrow:first-child{border-top:0}
+.lrow:hover{background:var(--surface-2)}
+.lrow .t{font-weight:600}
+.lrow .sub{display:block;font-size:13px;color:var(--ink-soft)}
+.lrow .meta{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft);white-space:nowrap}
+.lrow.faded{opacity:.4}
+
+/* infobulle, toast, dialogues */
+#tip{position:fixed;z-index:200;max-width:280px;padding:9px 11px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:13.5px;line-height:1.4;box-shadow:var(--shadow);pointer-events:none}
+#tip b{display:block}
+#tip.interactive{pointer-events:auto}
+#tip .btn{margin-top:8px;background:transparent;color:inherit;border-color:currentColor}
+#toast{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);z-index:60;max-width:calc(100% - 24px);padding:10px 14px;border-radius:var(--r);background:var(--ink);color:var(--bg);font-size:14px;box-shadow:var(--shadow)}
+dialog{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 40px);padding:0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+dialog.narrow{width:min(400px,calc(100vw - 24px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form,.dlg{display:flex;flex-direction:column;max-height:calc(100dvh - 42px)}
+.dlg-head{display:flex;align-items:center;gap:8px;padding:12px 12px 10px 18px;border-bottom:1px solid var(--line)}
+.dlg-head h3{margin:0 auto 0 0;font:700 24px/1.1 var(--display)}
+.dlg-body{overflow:auto;padding:14px 18px}
+.dlg-foot{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+.frow{margin-bottom:14px}
+.frow>label,.flabel{display:block;margin-bottom:5px;font-size:13px;font-weight:700;color:var(--ink-soft)}
+.err-msg{color:var(--accent);font-size:14px;margin:8px 0 0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.help-txt h4{margin:18px 0 6px;font:700 19px/1.1 var(--display)}
+.help-txt p,.help-txt li{font-size:15px}
+.help-txt ul{padding-left:20px}
+.attr-edit{padding:12px;border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;background:var(--surface-2)}
+.attr-edit .top{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px;margin-bottom:10px}
+.val-edit{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1.6fr) auto;gap:6px;align-items:center;margin-bottom:6px}
+.val-edit input[type=color]{width:40px;height:40px;padding:2px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface)}
+.val-edit input.field,.attr-edit .top .field{font-size:14px}
+
+footer{display:flex;gap:14px;align-items:center;padding:5px 12px;font-size:12px;color:var(--ink-soft);background:var(--surface);border-top:1px solid var(--line)}
+footer .grow{margin-left:auto}
+
+/* étroit */
+@media (max-width:1180px){.lbl-md{display:none}}
+@media (max-width:820px){
+ :root{--panel-w:min(360px,100vw)}
+ .lbl{display:none}
+ #topbar{gap:6px;padding:6px 8px}
+ #topbar .btn{padding:8px 10px}
+ .brand{padding:0 2px}
+ .seg button{padding:5px 9px}
+ #mode-switch{order:10;width:100%;display:flex}
+ #mode-switch button{flex:1;justify-content:center;padding:5px 6px;font-size:13.5px}
+ #mode-switch .lbl{display:inline}
+ #mode-switch svg{display:none}
+ #details{top:auto;left:0;right:0;bottom:0;width:auto;height:min(58%,560px);border-radius:16px 16px 0 0;border-bottom:0}
+ #details.expanded{height:calc(100% - 8px)}
+ #details-handle{display:flex;justify-content:center;padding:8px 0 0;border:0;background:none;cursor:pointer;width:100%}
+ #details-handle span{width:44px;height:5px;border-radius:3px;background:var(--line-strong)}
+ .details-head{padding-top:2px}
+ #legend{display:none}
+ #legend.show{display:block}
+ #legend-toggle{display:inline-flex}
+ #path-panel{width:auto;right:12px}
+ .details-open #path-panel{max-height:calc(42% - 24px)}
+ #edit-bar{right:12px}
+ .details-open #edit-bar{max-width:calc(100% - 24px)}
+ footer{display:none}
+ .val-edit{grid-template-columns:40px minmax(0,1fr) auto}
+ .val-edit .vdesc{grid-column:2/3}
+ .attr-edit .top{grid-template-columns:minmax(0,1fr) auto}
+ .grid2{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:480px){.brand span,#help-btn{display:none}.lrow{grid-template-columns:auto minmax(0,1fr)}.lrow .meta{grid-column:2}}
+@media (prefers-reduced-motion:reduce){#filters{transition:none}}
+</style>
+</head>
+<body class="view-graph">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+ <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="8" r="3"/><circle cx="10" cy="18" r="3"/><path d="M8.7 7.2 15.2 7.6M16.7 10.6 11.6 16M7 9l2 6"/></symbol>
+ <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+ <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+ <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></symbol>
+ <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></symbol>
+ <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z"/></symbol>
+ <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+ <symbol id="i-all" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+ <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+ <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+ <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+ <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+ <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9 6M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></symbol>
+ <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></symbol>
+ <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4v16M7 4 4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></symbol>
+</svg>
+
+<header id="topbar">
+ <button id="filter-toggle" class="btn" type="button" aria-expanded="false" aria-controls="filters" title="Filtrer les transitions">
+  <svg class="i"><use href="#i-search"/></svg><span class="lbl">Filtrer</span><span id="filter-badge" class="badge hidden"></span>
+ </button>
+ <div class="brand"><b>Roll<i>dex</i></b><span>JJB no-gi</span></div>
+ <div id="mode-switch" class="seg" role="group" aria-label="Contenu">
+  <button type="button" data-mode="mine" aria-pressed="false" title="Seulement les transitions que j'apprends"><svg class="i"><use href="#i-star"/></svg><span class="lbl">Mon graphe</span></button>
+  <button type="button" data-mode="todo" aria-pressed="false" title="Les transitions que je n'ai pas encore"><svg class="i"><use href="#i-plus"/></svg><span class="lbl">À ajouter</span></button>
+  <button type="button" data-mode="full" aria-pressed="true" title="Toutes les transitions"><svg class="i"><use href="#i-all"/></svg><span class="lbl">Graphe complet</span></button>
+ </div>
+ <div id="view-switch" class="seg" role="group" aria-label="Affichage">
+  <button type="button" data-view="graph" aria-pressed="true" title="Carte"><svg class="i"><use href="#i-graph"/></svg><span class="lbl lbl-md">Carte</span></button>
+  <button type="button" data-view="list" aria-pressed="false" title="Liste"><svg class="i"><use href="#i-list"/></svg><span class="lbl lbl-md">Liste</span></button>
+ </div>
+ <button id="fit" class="btn" type="button" title="Voir tout le graphe"><svg class="i"><use href="#i-fit"/></svg><span class="lbl lbl-md">Recadrer</span></button>
+ <button id="path-btn" class="btn" type="button" aria-expanded="false" aria-controls="path-panel" title="Trouver un enchaînement entre deux positions"><svg class="i"><use href="#i-route"/></svg><span class="lbl lbl-md">Enchaîner</span></button>
+ <button id="edit-toggle" class="btn hidden" type="button" aria-pressed="false" title="Modifier les positions et transitions"><svg class="i"><use href="#i-edit"/></svg><span class="lbl lbl-md">Éditer</span></button>
+ <button id="help-btn" class="btn" type="button" title="Aide et crédits"><svg class="i"><use href="#i-help"/></svg><span class="lbl lbl-md">Aide</span></button>
+</header>
+
+<main id="stage">
+ <div id="graph" aria-label="Carte des positions et transitions"></div>
+ <div id="list-view" aria-label="Liste"></div>
+ <div id="empty" class="hidden" role="status"></div>
+
+ <div id="display-box">
+  <button id="display-toggle" class="btn" type="button" aria-expanded="false" aria-controls="display-menu" title="Disposition, couleurs et options"><svg class="i"><use href="#i-layers"/></svg><span class="lbl">Affichage</span></button>
+  <button id="legend-toggle" class="btn" type="button" aria-expanded="false">Légende</button>
+  <div id="display-menu" class="hidden" role="group" aria-label="Affichage"></div>
+ </div>
+ <aside id="legend" aria-label="Légende"></aside>
+
+ <div id="edit-bar" class="floating-bar hidden" role="toolbar" aria-label="Édition">
+  <button class="btn small" type="button" data-act="new-node"><svg class="i"><use href="#i-plus"/></svg>Position</button>
+  <button class="btn small" type="button" data-act="new-edge"><svg class="i"><use href="#i-plus"/></svg>Transition</button>
+  <button class="btn small" type="button" data-act="attrs">Attributs</button>
+  <button class="btn small" type="button" data-act="layout"><svg class="i"><use href="#i-move"/></svg>Disposition</button>
+  <button class="btn small" type="button" data-act="data">Données</button>
+  <button class="btn small ghost hidden" type="button" data-act="logout" id="logout-btn">Se déconnecter</button>
+  <span id="save-status"></span>
+ </div>
+
+ <div id="layout-bar" class="floating-bar hidden" role="region" aria-label="Disposition">
+  <span class="bar-text"><strong>Disposition</strong> · fais glisser les positions</span>
+  <button id="layout-auto" class="btn small ghost" type="button">Automatique</button>
+  <button id="layout-cancel" class="btn small ghost" type="button">Annuler</button>
+  <button id="layout-save" class="btn small primary" type="button">Enregistrer</button>
+ </div>
+
+ <section id="path-panel" class="hidden" aria-label="Enchaînement">
+  <div class="panel-head"><h3>Enchaînement</h3><button id="path-edit" class="btn small ghost" type="button">Modifier</button><button id="path-close" class="icon-btn" type="button" title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="path-body">
+   <div class="path-form">
+   <div class="path-row">
+    <div>
+     <div class="picker" id="pk-from"><label for="pk-from-in">De</label><div class="search"><input id="pk-from-in" autocomplete="off" placeholder="Position de départ…"></div><ul class="dropdown hidden" role="listbox"></ul></div>
+     <div class="picker" id="pk-to"><label for="pk-to-in">À</label><div class="search"><input id="pk-to-in" autocomplete="off" placeholder="Position visée…"></div><ul class="dropdown hidden" role="listbox"></ul></div>
+    </div>
+    <button id="path-swap" class="icon-btn" type="button" title="Inverser départ et arrivée"><svg class="i"><use href="#i-swap"/></svg></button>
+   </div>
+   <div class="frow" style="margin:12px 0 0"><label for="path-by" class="flabel">Chercher</label>
+    <select id="path-by" class="field" style="font-size:14px"><option value="steps">Le moins d'étapes</option><option value="easy">Le plus simple (difficulté)</option></select></div>
+   <p class="hint">Ne passe que par les transitions affichées : tes filtres et « Mon graphe » s'appliquent.</p>
+   </div>
+   <div id="path-result"></div>
+  </div>
+ </section>
+
+ <div id="scrim" class="hidden"></div>
+
+ <aside id="filters" aria-label="Filtres" aria-hidden="true">
+  <div class="panel-head">
+   <h3>Filtres</h3>
+   <button id="reset-filters" class="btn small ghost" type="button">Réinitialiser</button>
+   <button id="close-filters" class="icon-btn" type="button" title="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="filter-scroll">
+   <section class="fsec">
+    <h4 id="ftype-l">Chercher</h4>
+    <div id="ftype" class="seg" role="radiogroup" aria-labelledby="ftype-l">
+     <button type="button" role="radio" data-v="edge" aria-checked="true">Transitions</button>
+     <button type="button" role="radio" data-v="node" aria-checked="false">Positions</button>
+     <button type="button" role="radio" data-v="all" aria-checked="false">Les deux</button>
+    </div>
+   </section>
+   <section class="fsec">
+    <h4><label for="ftext">Texte</label></h4>
+    <div class="search"><svg class="i"><use href="#i-search"/></svg><input id="ftext" type="search" autocomplete="off" placeholder="heel hook, underhook…"></div>
+    <select id="filter-scope" class="field" aria-label="Champs de recherche">
+     <option value="both">Titre + description</option><option value="title">Titre seulement</option><option value="description">Description seulement</option>
+    </select>
+   </section>
+   <section class="fsec" id="sec-endpoints">
+    <h4>Départ et arrivée</h4>
+    <div class="picker" id="ep-source"><label for="ep-source-in">Part de</label><div class="search"><input id="ep-source-in" autocomplete="off" placeholder="Choisir une position…"></div><ul class="dropdown hidden" role="listbox"></ul><div class="chips"></div></div>
+    <div class="picker" id="ep-target"><label for="ep-target-in">Arrive à</label><div class="search"><input id="ep-target-in" autocomplete="off" placeholder="Choisir une position…"></div><ul class="dropdown hidden" role="listbox"></ul><div class="chips"></div></div>
+    <p class="hint">Plusieurs positions d'un même côté : l'une <em>ou</em> l'autre. Cliquer une pastille la retire.</p>
+   </section>
+   <section class="fsec" id="sec-diff">
+    <h4>Difficulté</h4>
+    <div id="fdiff" class="chips" role="group" aria-label="Difficulté"></div>
+   </section>
+   <section class="fsec">
+    <h4>Filtrer par attributs</h4>
+    <p class="hint" style="margin:0 0 10px">Un clic <strong>retient</strong> une valeur, un autre la relâche. Clic droit (ou appui long) : <strong>exclure</strong>. Dans un même attribut, les valeurs retenues s'additionnent (l'une ou l'autre).</p>
+    <div id="fattrs"></div>
+   </section>
+  </div>
+  <div class="panel-foot"><span id="filter-summary"></span><button id="apply-filters" class="btn primary" type="button">Voir</button></div>
+ </aside>
+
+ <section id="details" class="hidden" aria-label="Fiche">
+  <button id="details-handle" type="button" aria-label="Agrandir ou réduire la fiche"><span></span></button>
+  <div class="details-head">
+   <button id="d-back" class="icon-btn" type="button" title="Fiche précédente"><svg class="i"><use href="#i-left"/></svg></button>
+   <button id="d-fwd" class="icon-btn" type="button" title="Fiche suivante"><svg class="i"><use href="#i-right"/></svg></button>
+   <h3 id="d-title"></h3>
+   <button id="d-close" class="icon-btn" type="button" title="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="d-body" class="details-body"></div>
+ </section>
+
+ <div id="toast" class="hidden" role="status"></div>
+</main>
+
+<footer>
+ <span>Inspiré de <a href="https://gitlab.crans.org/tkitwa/rockedex">Rockédex</a> (licence MIT)</span>
+ <span id="storage-note"></span>
+ <span class="grow">Rolldex 0.2</span>
+</footer>
+
+<div id="tip" class="hidden" role="tooltip"></div>
+
+<dialog id="dlg-entity"><form method="dialog" id="entity-form">
+ <div class="dlg-head"><h3 id="ent-title">Position</h3><button class="icon-btn" type="button" data-close title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="dlg-body" id="ent-body"></div>
+ <div class="dlg-foot"><button class="btn ghost" type="button" data-close>Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div>
+</form></dialog>
+
+<dialog id="dlg-attrs"><div class="dlg">
+ <div class="dlg-head"><h3>Attributs</h3><button class="icon-btn" type="button" data-close title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="dlg-body"><p class="hint" style="margin-top:0">Une catégorie (« Type de transition ») et ses étiquettes (« Sweep », « Passage »…). Portée : positions, transitions ou les deux. Le premier attribut des positions donne les couleurs et les zones de la carte.</p><div id="attrs-body"></div><button id="attr-add" class="btn small" type="button"><svg class="i"><use href="#i-plus"/></svg>Attribut</button></div>
+ <div class="dlg-foot"><button class="btn ghost" type="button" data-close>Annuler</button><button id="attrs-save" class="btn primary" type="button">Enregistrer</button></div>
+</div></dialog>
+
+<dialog id="dlg-data"><div class="dlg">
+ <div class="dlg-head"><h3>Données</h3><button class="icon-btn" type="button" data-close title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="dlg-body">
+  <div class="frow"><span class="flabel">Exporter (JSON)</span><textarea id="export-txt" class="field" readonly spellcheck="false" style="min-height:120px;font:12px/1.4 ui-monospace,Menlo,monospace"></textarea><div class="actions"><button id="export-copy" class="btn small" type="button">Copier</button><button id="export-dl" class="btn small" type="button">Télécharger le fichier</button></div></div>
+  <div class="frow"><span class="flabel">Importer (remplace tout le graphe)</span><textarea id="import-txt" class="field" spellcheck="false" placeholder="Colle ici un export Rolldex…" style="min-height:90px;font:12px/1.4 ui-monospace,Menlo,monospace"></textarea>
+   <div class="actions"><label class="btn small" style="cursor:pointer">Choisir un fichier…<input id="import-file" type="file" accept=".json,application/json" class="sr"></label><button id="import-go" class="btn small primary" type="button">Importer</button></div></div>
+  <div class="frow"><span class="flabel">Repartir de zéro</span><button id="reset-data" class="btn small" type="button">Revenir aux données d'origine</button></div>
+ </div>
+</div></dialog>
+
+<dialog id="dlg-login" class="narrow"><form id="login-form" method="dialog">
+ <div class="dlg-head"><h3>Connexion admin</h3><button class="icon-btn" type="button" data-close title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="dlg-body"><p class="hint" style="margin-top:0">Le graphe de ce site est partagé : seul l'admin peut le modifier.</p>
+  <div class="frow"><label for="login-pw">Mot de passe</label><input id="login-pw" class="field" type="password" autocomplete="current-password" required></div>
+  <p id="login-err" class="err-msg hidden"></p></div>
+ <div class="dlg-foot"><button class="btn ghost" type="button" data-close>Annuler</button><button class="btn primary" type="submit">Se connecter</button></div>
+</form></dialog>
+
+<dialog id="dlg-confirm" class="narrow"><div class="dlg">
+ <div class="dlg-head"><h3 id="cf-title">Confirmer</h3></div>
+ <div class="dlg-body"><p id="cf-text" style="margin:0"></p></div>
+ <div class="dlg-foot"><button class="btn ghost" type="button" id="cf-no">Annuler</button><button class="btn primary" type="button" id="cf-yes">Confirmer</button></div>
+</div></dialog>
+
+<dialog id="dlg-help"><div class="dlg">
+ <div class="dlg-head"><h3>Lire la carte</h3><button class="icon-btn" type="button" data-close title="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="dlg-body help-txt">
+  <p>Trop de positions, trop de transitions, trop de détails : on finit par tout oublier. Rolldex range le jiu-jitsu no-gi en <strong>graphe</strong> : les positions sont des cercles, les transitions des flèches.</p>
+  <h4>Le point de vue, c'est toi</h4>
+  <ul>
+   <li>Chaque position est vue depuis toi : « Monté (dessus) » et « Monté (dessous) » sont deux cercles différents.</li>
+   <li>Chaque flèche est une action que <strong>tu</strong> fais : un sweep part d'une garde (dessous) et arrive dessus ; un échappement part d'une position subie.</li>
+   <li>Une boucle sur une position = une soumission qui finit l'échange depuis là.</li>
+   <li>Les cercles sont regroupés en zones (garde, passage, contrôle, défense, jambes) ; plus un cercle est gros, plus il est relié.</li>
+  </ul>
+  <h4>Explorer</h4>
+  <ul>
+   <li>Survole ou ouvre une position : ses sorties (traits pleins) et ses entrées (pointillés) ressortent, le reste s'efface.</li>
+   <li>« Affichage » change la disposition : <strong>Carte</strong> (zones), <strong>Flux</strong> (en colonnes : combien d'actions depuis une position) ou <strong>Organique</strong>.</li>
+   <li>« Enchaîner » trouve le chemin le plus court (ou le plus simple) d'une position à une autre, avec les transitions affichées.</li>
+  </ul>
+  <h4>Filtres</h4>
+  <ul>
+   <li>Texte, départ / arrivée, difficulté et attributs se combinent (et).</li>
+   <li>Dans un même attribut, retenir deux valeurs montre l'une <em>ou</em> l'autre ; un clic droit (ou appui long) exclut une valeur.</li>
+   <li>Un clic sur la légende retient la valeur correspondante.</li>
+  </ul>
+  <h4>Mon graphe</h4>
+  <p>Ouvre une transition et ajoute-la à « Mon graphe » : tu ne vois plus que ton jeu. « À ajouter » montre le reste. Tes étiquettes (À apprendre, À utiliser plus souvent, Appris) servent aussi de filtre et de couleur.</p>
+  <h4>Écrire une description</h4>
+  <p>Une ligne vide sépare les paragraphes, « - » fait une liste, <code>**gras**</code> met en gras et <code>@identifiant</code> crée un lien vers une autre fiche. Les mots du lexique (underhook, frame, knee line…) sont soulignés avec leur définition.</p>
+  <h4>Crédits</h4>
+  <p>Rolldex reprend l'idée et l'interface de <a href="https://gitlab.crans.org/tkitwa/rockedex">Rockédex</a> de Thibaud Vincent (licence MIT), pensé pour le rock. Graphe dessiné avec Cytoscape.js, polices Barlow (OFL). Le contenu technique est une base de départ : vérifie-le avec ton coach et le règlement de tes compétitions.</p>
+  <p id="help-storage" class="hint"></p>
+ </div>
+</div></dialog>
+
+<script src="vendor/cytoscape-3.34.2.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

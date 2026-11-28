@@ -1,0 +1,165 @@
+# Rolldex — carte du jiu-jitsu brésilien no-gi
+
+Les positions sont des cercles, les transitions des flèches : Rolldex range le JJB no-gi en graphe pour
+retenir les enchaînements. C'est une adaptation de [Rockédex](https://gitlab.crans.org/tkitwa/rockedex)
+(Thibaud Vincent, licence MIT), pensé à l'origine pour le rock.
+
+Contenu de départ : 29 positions, 96 transitions (dont 20 soumissions), 4 attributs, un lexique.
+C'est une base à vérifier et à compléter avec ton coach.
+
+---
+
+## Lancer le site
+
+Trois façons, de la plus simple à la plus complète. Le même dossier sert aux trois.
+
+### 1. Sans rien installer : ouvrir le fichier
+
+Double-clique sur `public/index.html`. Tout marche (carte, filtres, fiches, édition), mais les
+modifications restent **dans ce navigateur** : exporte-les de temps en temps (Éditer → Données →
+Télécharger le fichier).
+
+### 2. Hébergement statique (GitHub Pages, Netlify, un serveur web…)
+
+Mets en ligne le contenu du dossier `public/`. Chaque visiteur voit le graphe de départ et peut le
+modifier pour lui-même (stocké dans son navigateur). Pour changer le graphe pour tout le monde,
+modifie `public/data.js` (ou remplace-le par un export), puis remets-le en ligne.
+
+### 3. Serveur partagé (comme Rockédex) : `node server.js`
+
+Le graphe est stocké sur le serveur et le même pour tous ; seul l'admin le modifie, après avoir
+saisi un mot de passe.
+
+Prérequis : [Node.js](https://nodejs.org) 18 ou plus récent. Aucune dépendance à installer.
+
+```bash
+# macOS / Linux
+ADMIN_PASSWORD="un-mot-de-passe-solide" node server.js
+
+# Windows (PowerShell)
+$env:ADMIN_PASSWORD="un-mot-de-passe-solide"; node server.js
+```
+
+Puis ouvre <http://localhost:8080>. Clique sur **Éditer** et saisis le mot de passe pour modifier.
+
+Au lieu des variables d'environnement, tu peux copier `config.example.json` en `config.json` et le
+remplir :
+
+| Réglage | Variable | Défaut | Rôle |
+|---|---|---|---|
+| `adminPassword` | `ADMIN_PASSWORD` | *(vide)* | Mot de passe admin, 8 caractères minimum. Vide : site en lecture seule. |
+| `port` | `PORT` | `8080` | Port d'écoute. |
+| `host` | `HOST` | `0.0.0.0` | `127.0.0.1` pour n'accepter que cette machine. |
+| `dataDir` | `DATA_DIR` | `data` | Dossier où le graphe est enregistré. |
+
+Ce que fait le serveur :
+
+- `data/graph.json` contient le graphe ; tant qu'il n'existe pas, le site affiche les données de départ ;
+- à chaque enregistrement, l'ancienne version est copiée dans `data/backups/` (les 30 dernières sont gardées) ;
+- si deux admins modifient en même temps, le second est prévenu et la version du serveur est rechargée
+  (rien n'est écrasé sans le savoir) ;
+- les visiteurs voient les modifications au chargement de la page, ou en revenant sur l'onglet.
+
+Pour revenir à une ancienne version : arrête le serveur, copie un fichier de `data/backups/` à la
+place de `data/graph.json`, relance.
+
+#### Sur un vrai serveur
+
+Avec Docker :
+
+```bash
+docker build -t rolldex .
+docker run -d --name rolldex -p 8080:8080 \
+  -e ADMIN_PASSWORD="un-mot-de-passe-solide" \
+  -v "$(pwd)/data:/app/data" rolldex
+```
+
+Sur Internet, mets-le derrière un proxy HTTPS (Caddy, nginx, Traefik) : le mot de passe ne doit pas
+circuler en clair. Le cookie de session passe en `Secure` dès que le proxy transmet
+`X-Forwarded-Proto: https`. Exemple Caddy :
+
+```
+rolldex.example.org {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+---
+
+## Utiliser la carte
+
+- **Point de vue** : chaque position est vue depuis toi (« Monté (dessus) » ≠ « Monté (dessous) ») et
+  chaque flèche est une action que tu fais. Une boucle sur une position = une soumission.
+- **Survol / sélection** : les sorties d'une position (traits pleins) et ses entrées (pointillés)
+  ressortent, le reste s'efface. Double-clic : cadrer son voisinage.
+- **Affichage** :
+  - *Carte par zones* : la disposition enregistrée, avec un fond par famille (garde, passage, contrôle…) ;
+  - *Flux* : en colonnes, combien d'actions il faut depuis une position (bouton « Flux depuis ici » dans
+    la fiche d'une position) ;
+  - *Organique* : disposition automatique par forces ;
+  - couleurs des flèches par type, soumission, système, difficulté ou tes étiquettes ; taille des
+    cercles selon leur nombre de liens.
+- **Enchaîner** : le plus court chemin (ou le plus simple) entre deux positions, avec les transitions
+  affichées. Combiné à « Mon graphe », il répond à « avec MON jeu, comment je vais de debout au dos ? ».
+- **Filtres** : texte, départ / arrivée, difficulté, attributs (clic = retenir, clic droit ou appui long
+  = exclure). Dans un même attribut, deux valeurs retenues = l'une ou l'autre.
+- **Mon graphe / À ajouter** et **Mes étiquettes** (À apprendre, À utiliser plus souvent, Appris) :
+  gardés dans ton navigateur.
+
+## Modifier le contenu
+
+En mode édition : **+ Position**, **+ Transition**, **Attributs** (catégories et étiquettes colorées),
+**Disposition** (faire glisser les cercles, « Automatique » pour une base), **Données**
+(export / import JSON, retour aux données d'origine).
+
+Format d'une description : une ligne vide sépare les paragraphes, `- ` fait une liste, `**gras**`,
+`@identifiant` crée un lien vers une autre fiche (l'identifiant s'affiche dans la fiche en mode édition).
+Les mots du lexique sont soulignés automatiquement.
+
+Les données de départ sont dans `public/data.js`, dans un format compact commenté en tête de fichier.
+Le format exporté (et stocké par le serveur) est :
+
+```json
+{
+  "attributes": [{ "id": "type", "name": "Type de transition", "scope": "edge",
+                   "values": [{ "id": "t_sweep", "title": "Sweep / relevé", "hue": 140, "sat": 70, "description": "…" }] }],
+  "nodes": [{ "id": "papillon", "title": "Garde assise / papillon", "description": "…", "video": "",
+              "attrs": ["f_guard"], "pos": { "x": 662, "y": 124 } }],
+  "edges": [{ "id": "butterfly_sweep", "title": "Butterfly sweep", "source": "papillon", "target": "demi_dessus",
+              "difficulty": 2, "description": "…", "video": "", "attrs": ["t_sweep", "sys_fond"] }],
+  "definitions": [{ "word": "underhook", "synonyms": ["underhooks"], "definition": "…" }]
+}
+```
+
+`scope` vaut `node` (positions), `edge` (transitions) ou `global` (les deux). Le premier attribut de
+portée `node` donne la couleur et les zones des positions ; le premier de portée `edge` sert de « type ».
+
+## Organisation des fichiers
+
+```
+public/            le site (à ouvrir ou à héberger tel quel)
+  index.html       la page et ses styles
+  app.js           l'application
+  data.js          les données de départ
+  vendor/          Cytoscape.js 3.34.2 (dessin du graphe, licence MIT)
+  fonts/           Barlow et Barlow Condensed (SIL Open Font License)
+server.js          serveur Node sans dépendance (graphe partagé, connexion admin, sauvegardes)
+config.example.json, Dockerfile, package.json
+```
+
+## Différences avec Rockédex
+
+Repris : carte et liste, filtres (dont exclusion), fiches avec historique, liens `@` et lexique,
+couleurs par catégorie, « Mon graphe » et étiquettes perso, édition (positions, transitions, attributs,
+disposition).
+
+Pas repris : comptes utilisateurs côté serveur (ici « Mon graphe » vit dans le navigateur), vidéos
+découpées en temps (ici, un simple lien vidéo par fiche), plusieurs graphes.
+
+Ajouté : zones par famille, mise en avant du voisinage, vue Flux, recherche d'enchaînement,
+taille selon les liens, export / import JSON.
+
+## Licences
+
+Rolldex : MIT (voir `LICENSE`). Cytoscape.js : MIT (`public/vendor/cytoscape-LICENSE.txt`).
+Polices Barlow : SIL Open Font License 1.1 (`public/fonts/OFL.txt`).
