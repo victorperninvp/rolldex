@@ -1,0 +1,14 @@
+Photos de positions (img/positions/*.jpg)
+
+Source : « Brazilian Jiu-Jitsu Positions Dataset », ViCoS Lab, Faculté d'informatique,
+Université de Ljubljana — https://vicos.si/resources/jiujitsu/
+V. Hudovernik, D. Skočaj, « Video-Based Detection of Combat Positions and Automatic Scoring
+in Jiu-jitsu », ACM MMSports '22.
+
+Modifications : images choisies dans images.zip (fichiers 1106300, 0203600, 0206000, 0500900,
+0505700, 0803600, 0805200, 1002000, 1506000), recadrées au format 3:2 et réduites à 372 × 248 px.
+
+Licence : Creative Commons Attribution - Pas d'Utilisation Commerciale - Partage dans les
+Mêmes Conditions 4.0 International (CC BY-NC-SA 4.0)
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+Ces images modifiées sont distribuées sous la même licence. Aucun usage commercial.

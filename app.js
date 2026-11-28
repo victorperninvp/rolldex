@@ -65,7 +65,7 @@ function sanitize(raw) {
 		if (!n || !idOk(n.id) || ids.has(n.id)) return;
 		ids.add(n.id);
 		const p = n.pos && Number.isFinite(+n.pos.x) && Number.isFinite(+n.pos.y) ? { x: Math.round(+n.pos.x), y: Math.round(+n.pos.y) } : null;
-		out.nodes.push({ id: n.id, title: str(n.title, 120) || n.id, description: str(n.description, 8000), video: httpsOnly(n.video),
+		out.nodes.push({ id: n.id, title: str(n.title, 120) || n.id, en: str(n.en, 120), description: str(n.description, 8000), video: httpsOnly(n.video),
 			attrs: [...new Set((Array.isArray(n.attrs) ? n.attrs : []).filter(v => okFor("node", v)))], pos: p });
 	});
 	const nodeIds = new Set(out.nodes.map(n => n.id));
@@ -74,7 +74,7 @@ function sanitize(raw) {
 		ids.add(e.id);
 		const d = Number.isFinite(+e.difficulty) && +e.difficulty >= 1 ? int(e.difficulty, 1, 5, null) : null;
 		const st = e.stats && typeof e.stats === "object" ? { attempt: int(e.stats.attempt, 0, 100, null), success: int(e.stats.success, 0, 100, null), url: httpsOnly(e.stats.url), name: str(e.stats.name, 120) } : null;
-		out.edges.push({ id: e.id, title: str(e.title, 120) || e.id, source: e.source, target: e.target, difficulty: d,
+		out.edges.push({ id: e.id, title: str(e.title, 120) || e.id, en: str(e.en, 120), source: e.source, target: e.target, difficulty: d,
 			description: str(e.description, 8000), video: httpsOnly(e.video),
 			attrs: [...new Set((Array.isArray(e.attrs) ? e.attrs : []).filter(v => okFor("edge", v)))], ...(st && (st.attempt !== null || st.success !== null) ? { stats: st } : {}) });
 	});
@@ -91,12 +91,20 @@ function withExtra(base) {
 	if (!base || !x) return base;
 	const d = JSON.parse(JSON.stringify(base));
 	const ids = new Set([...d.nodes, ...d.edges].map(e => e.id));
-	(x.edges || []).forEach(e => { if (!ids.has(e.id)) d.edges.push(e); });
+	(x.edges || []).forEach(e => { if (!ids.has(e.id)) d.edges.push({ ...e, en: e.en || e.title }); });
 	const byId = new Map(d.edges.map(e => [e.id, e]));
 	Object.entries(x.stats || {}).forEach(([id, st]) => { const e = byId.get(id); if (e && !e.stats) e.stats = st; });
 	return d;
 }
 const defaultData = () => sanitize(withExtra(window.ROLLDEX_DEFAULT));
+// Données enregistrées avant les noms anglais : on reprend ceux des données d'origine (même identifiant)
+function fillEnglish(d) {
+	const ref = new Map();
+	const base = withExtra(window.ROLLDEX_DEFAULT) || { nodes: [], edges: [] };
+	[...base.nodes, ...base.edges].forEach(x => ref.set(x.id, x.en || ""));
+	[...d.nodes, ...d.edges].forEach(x => { if (!x.en && ref.get(x.id)) x.en = ref.get(x.id); });
+	return d;
+}
 function cleanUser(u) {
 	u = u && typeof u === "object" ? u : {};
 	const labels = {};
@@ -107,7 +115,7 @@ function cleanUser(u) {
 // ============================================================
 // ÉTAT
 // ============================================================
-let DATA = sanitize(LS.get(K_GRAPH) || withExtra(window.ROLLDEX_DEFAULT));
+let DATA = fillEnglish(sanitize(LS.get(K_GRAPH) || withExtra(window.ROLLDEX_DEFAULT)));
 let USER = cleanUser(LS.get(K_USER));
 const uiSaved = LS.get(K_UI) || {};
 const UI = {
@@ -117,6 +125,7 @@ const UI = {
 	layout: ["carte", "fixe", "flux", "physique"].includes(uiSaved.layout) ? uiSaved.layout : "carte",
 	fluxRoot: idOk(uiSaved.fluxRoot) ? uiSaved.fluxRoot : "debout",
 	zones: uiSaved.zones !== false, loops: uiSaved.loops !== false, sizeByDeg: uiSaved.sizeByDeg !== false,
+	lang: uiSaved.lang === "fr" ? "fr" : "en", bundle: uiSaved.bundle !== false, openBundle: null,
 	editing: false, layoutEditing: false, hist: [], histIdx: -1, current: null, hover: null
 };
 const F = { type: "edge", text: "", scope: "both", sources: [], targets: [], diffs: [], include: new Set(), exclude: new Set() };
@@ -126,7 +135,10 @@ const STORE = { mode: "pending", canEdit: false, admin: false, editable: true, r
 let cy = null;
 let IDX = {};
 
-function saveUI() { LS.set(K_UI, { view: UI.view, mode: UI.mode, colorBy: UI.colorBy, layout: UI.layout, fluxRoot: UI.fluxRoot, zones: UI.zones, loops: UI.loops, sizeByDeg: UI.sizeByDeg }); }
+function saveUI() { LS.set(K_UI, { view: UI.view, mode: UI.mode, colorBy: UI.colorBy, layout: UI.layout, fluxRoot: UI.fluxRoot, zones: UI.zones, loops: UI.loops, sizeByDeg: UI.sizeByDeg, lang: UI.lang, bundle: UI.bundle }); }
+// Nom affiché : anglais (vocabulaire des tapis) ou français ; l'autre sert de sous-titre
+const nm = x => x ? (UI.lang === "en" && x.en ? x.en : x.title) : "";
+const altName = x => { if (!x) return ""; const o = UI.lang === "en" ? x.title : x.en; return o && o !== nm(x) ? o : ""; };
 
 function reindex() {
 	const node = new Map(DATA.nodes.map(n => [n.id, n]));
@@ -283,7 +295,7 @@ function fluxLayout(nodes, edges, rootId) {
 	nodes.forEach(n => { const l = lvl(n.id); (cols[l] = cols[l] || []).push(n.id); });
 	const order = new Map();
 	const setOrder = c => c.forEach((id, i) => order.set(id, i - (c.length - 1) / 2));
-	cols.forEach(c => { if (!c) return; c.sort((a, b) => famOrder(IDX.node.get(a)) - famOrder(IDX.node.get(b)) || collator.compare(IDX.node.get(a).title, IDX.node.get(b).title)); setOrder(c); });
+	cols.forEach(c => { if (!c) return; c.sort((a, b) => famOrder(IDX.node.get(a)) - famOrder(IDX.node.get(b)) || collator.compare(nm(IDX.node.get(a)), nm(IDX.node.get(b)))); setOrder(c); });
 	for (let pass = 0; pass < 6; pass++) {
 		const down = pass % 2 === 0;
 		const seq = cols.map((_, i) => i);
@@ -333,7 +345,7 @@ function elementData() {
 		const v = nodeColorValue(n), c = v ? valColors(v) : { fill: T.surface, stroke: T.soft };
 		const k = (deg.get(n.id) || 0) / maxDeg;
 		const size = UI.sizeByDeg ? Math.round(M.node + (M.nodeMax - M.node) * Math.sqrt(k)) : Math.round((M.node + M.nodeMax) / 2);
-		const data = { id: n.id, label: n.title, fill: c.fill, stroke: c.stroke, size };
+		const data = { id: n.id, label: nm(n), fill: c.fill, stroke: c.stroke, size };
 		if (zonesOn && v) data.parent = "zone:" + v.id;
 		els.push({ group: "nodes", data, position: { ...pos.get(n.id) }, classes: unreach.has(n.id) ? "ent unreach" : "ent" });
 	});
@@ -344,9 +356,44 @@ function elementData() {
 		const att = e.stats && e.stats.attempt !== null ? e.stats.attempt : null;
 		const w = att === null ? M.edge : M.edge * .8 + Math.min(att, 30) / 30 * M.edge * 1.5;
 		const cls = [back.has(e.id) ? "back" : "", unreach.has(e.source) ? "unreach" : "", e.attrs.includes("o_bjjgraph") ? "ext" : ""].join(" ").trim();
-		els.push({ group: "edges", data: { id: e.id, source: e.source, target: e.target, label: e.title, color: v ? valColors(v).line : T.soft, w }, classes: cls });
+		els.push({ group: "edges", data: { id: e.id, source: e.source, target: e.target, label: nm(e), color: v ? valColors(v).line : T.soft, w }, classes: cls });
 	});
+	buildBundles(els, M, T);
 	return els;
+}
+// Vue d'ensemble : les transitions entre deux mêmes positions sont réunies en un seul trait (plus épais).
+// Survoler ou choisir une position, toucher un faisceau ou afficher un chemin les détaille.
+let BUNDLES = new Map(), BUNDLE_OF = new Map();
+function buildBundles(els, M, T) {
+	BUNDLES = new Map(); BUNDLE_OF = new Map();
+	if (!UI.bundle || activeLayout() === "flux") return;
+	const groups = new Map();
+	els.forEach(el => { if (el.group !== "edges" || el.data.source === el.data.target) return; const k = [el.data.source, el.data.target].sort().join("|"); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(el); });
+	groups.forEach((list, k) => {
+		if (list.length < 2) return;
+		const id = "b:" + k;
+		BUNDLES.set(id, list.map(el => el.data.id));
+		list.forEach(el => { BUNDLE_OF.set(el.data.id, id); el.classes = (el.classes + " member").trim(); });
+		const a = list[0].data.source, b = list[0].data.target;
+		const both = list.some(el => el.data.source !== a);
+		els.push({ group: "edges", data: { id, source: a, target: b, n: list.length, label: "", color: list[0].data.color, w: list[0].data.w }, classes: "bundle" + (both ? " both" : "") });
+	});
+	refreshBundleData();
+}
+// Épaisseur et couleur d'un faisceau d'après ses transitions visibles
+function refreshBundleData() {
+	if (!cy || !BUNDLES.size) return;
+	const M = metrics(), T = theme();
+	cy.batch(() => BUNDLES.forEach((ids, bid) => {
+		const b = cy.$id(bid); if (!b.length) return;
+		const vis = ids.map(i => cy.$id(i)).filter(e => e.length && !e.hasClass("hidden"));
+		b.removeClass("hidden"); vis.forEach(e => e.removeClass("solo"));
+		if (vis.length <= 1) { b.addClass("hidden"); vis.forEach(e => e.addClass("solo")); return; }
+		const cols = new Set(vis.map(e => e.data("color")));
+		const att = vis.reduce((acc, e) => { const x = IDX.edge.get(e.id()); return acc + (x && x.stats && x.stats.attempt != null ? x.stats.attempt : 0); }, 0);
+		b.data({ n: vis.length, color: cols.size === 1 ? [...cols][0] : T.soft, w: M.edge * (1 + .45 * (vis.length - 1)) + Math.min(att, 40) / 40 * M.edge,
+			label: "" });
+	}));
 }
 
 function buildStyle() {
@@ -377,6 +424,11 @@ function buildStyle() {
 			"text-background-padding": 2, "text-background-shape": "roundrectangle", "text-events": "yes", "overlay-opacity": 0, "min-zoomed-font-size": 24 } },
 		{ selector: "edge:loop", style: { "curve-style": "bezier", "control-point-step-size": 30, "loop-sweep": "-32deg", "text-rotation": "none" } },
 		{ selector: "edge.back", style: { opacity: .22, "line-style": "dashed", "line-dash-pattern": [5, 4] } },
+		{ selector: "edge.member", style: { display: "none" } },
+		{ selector: "edge.member.solo, edge.member.show", style: { display: "element" } },
+		{ selector: "edge.bundle", style: { "curve-style": "straight", "line-cap": "round", opacity: dark ? .6 : .52, "text-rotation": "autorotate" } },
+		{ selector: "edge.bundle.both", style: { "source-arrow-shape": "triangle", "source-arrow-color": "data(color)" } },
+		{ selector: "edge.bundle.covered", style: { display: "none" } },
 		{ selector: ".unreach", style: { opacity: .3 } },
 		{ selector: ".hidden", style: { display: "none" } },
 		{ selector: ".faded", style: { opacity: .16 } },
@@ -415,8 +467,13 @@ function renderGraph({ keepView = false } = {}) {
 	if (mode === "carte" || mode === "physique") runFcose();
 	if (mode === "physique") startPhysics();
 	refreshGeometry();
-	cy.on("tap", "node.ent, edge", ev => { if (!UI.layoutEditing) openDetails(ev.target.id()); });
-	cy.on("tap", ev => { if (ev.target === cy && !UI.layoutEditing) closeDetails(); });
+	cy.on("tap", "node.ent, edge", ev => {
+		if (UI.layoutEditing) return;
+		const id = ev.target.id();
+		if (BUNDLES.has(id)) { UI.openBundle = UI.openBundle === id ? null : id; hideTip(); applyFocus(); return; }
+		UI.openBundle = null; openDetails(id);
+	});
+	cy.on("tap", ev => { if (ev.target === cy && !UI.layoutEditing) { UI.openBundle = null; closeDetails(); } });
 	cy.on("tapstart", () => closeDisplay());
 	cy.on("dbltap", "node.ent", ev => { if (!UI.layoutEditing) fitTo(ev.target.closedNeighborhood()); });
 	cy.on("mouseover", "node.ent", ev => {
@@ -425,8 +482,17 @@ function renderGraph({ keepView = false } = {}) {
 		if (HOVER.matches && !UI.layoutEditing && !dragging) { UI.hover = ev.target.id(); applyFocus(); }
 	});
 	cy.on("mouseout", "node.ent", ev => { ev.target.removeClass("hover"); $("#graph").style.cursor = ""; if (UI.hover) { UI.hover = null; applyFocus(); } });
-	cy.on("mouseover", "edge", ev => { ev.target.addClass("hover"); $("#graph").style.cursor = "pointer"; });
-	cy.on("mouseout", "edge", ev => { ev.target.removeClass("hover"); $("#graph").style.cursor = ""; });
+	cy.on("mouseover", "edge", ev => {
+		ev.target.addClass("hover"); $("#graph").style.cursor = "pointer";
+		const ids = BUNDLES.get(ev.target.id());
+		if (ids && HOVER.matches) {
+			const p = ev.target.renderedMidpoint(), r = $("#graph").getBoundingClientRect(), x = r.left + p.x, y = r.top + p.y;
+			const list = ids.map(i => IDX.edge.get(i)).filter(e => e && !cy.$id(e.id).hasClass("hidden"));
+			showTip(`<b>${list.length} techniques · toucher pour détailler</b>${list.map(e => `${esc(nm(e))} <span style="opacity:.7">→ ${esc(nm(IDX.node.get(e.target)))}</span>`).join("<br>")}`,
+				{ getBoundingClientRect: () => ({ left: x, top: y, width: 0, height: 0, bottom: y }) });
+		}
+	});
+	cy.on("mouseout", "edge", ev => { ev.target.removeClass("hover"); $("#graph").style.cursor = ""; if (BUNDLES.has(ev.target.id()) && !tipPinned) hideTip(); });
 	cy.on("grab", "node.ent", () => { dragging = true; });
 	cy.on("drag", "node.ent", ev => { orientLabels(ev.target.connectedEdges()); });
 	cy.on("free", "node.ent", ev => { dragging = false; if (activeLayout() === "carte") relaxAround(ev.target); else refreshGeometry(); });
@@ -507,6 +573,14 @@ function relaxAround(node) {
 const realNodes = () => cy.nodes(".ent");
 function refreshGeometry() { spreadLoops(); orientLabels(); }
 
+// Changement de langue : titres seulement (la disposition ne bouge pas)
+function relabel() {
+	if (cy) cy.batch(() => cy.elements().forEach(el => { const x = ent(el.id()); if (x) el.data("label", nm(x)); }));
+	renderDisplayMenu(); renderLegend();
+	applyFilters();
+	if (UI.current) renderDetails();
+	if (PATH.open) renderPath();
+}
 // Couleurs seules (catégorie, thème, étiquette) : pas de redessin complet
 function recolor() {
 	if (!cy) return;
@@ -517,6 +591,7 @@ function recolor() {
 		cy.nodes(".zone").forEach(z => { const m = IDX.val.get(z.id().slice(5)); if (!m) return; const c = valColors(m.value); z.data({ fill: c.zone, stroke: c.zoneLine, ink: c.zoneInk }); });
 		cy.edges().forEach(ed => { const e = IDX.edge.get(ed.id()); if (!e) return; const v = edgeColorValue(e); ed.data("color", v ? valColors(v).line : T.soft); });
 	});
+	refreshBundleData();
 	cy.style(buildStyle());
 	renderLegend();
 }
@@ -588,10 +663,20 @@ function fit({ animate = false } = {}) {
 function applyFocus() {
 	if (!cy) return;
 	cy.batch(() => {
-		cy.elements().removeClass("dim out in focus onpath");
+		cy.elements().removeClass("dim out in focus onpath show covered");
 		let keep = null;
 		const hov = UI.hover ? cy.$id(UI.hover) : null;
+		const expand = ids => ids.forEach(id => { const bid = BUNDLE_OF.get(id); if (!bid) return; cy.$id(id).addClass("show"); cy.$id(bid).addClass("covered"); });
+		if (hov && hov.length && hov.isNode()) expand(hov.connectedEdges(".member").map(e => e.id()));
+		else if (UI.openBundle && BUNDLES.has(UI.openBundle)) expand(BUNDLES.get(UI.openBundle));
+		else if (PATH.open && PATH.result) expand(PATH.result.edges);
+		else if (UI.current) { const el = cy.$id(UI.current); if (el.length) expand(el.isNode() ? el.connectedEdges(".member").map(e => e.id()) : [el.id()]); }
 		if (hov && hov.length) keep = markNeighborhood(hov);
+		else if (UI.openBundle && BUNDLES.has(UI.openBundle)) {
+			keep = cy.collection();
+			BUNDLES.get(UI.openBundle).forEach(id => { const e = cy.$id(id); keep = keep.union(e).union(e.connectedNodes()); });
+			keep.edges().addClass("out");
+		}
 		else if (PATH.open && PATH.result && PATH.result.nodes.length) {
 			keep = cy.collection();
 			PATH.result.nodes.forEach(id => { keep = keep.union(cy.$id(id)); });
@@ -606,7 +691,7 @@ function applyFocus() {
 }
 function markNeighborhood(el) {
 	if (el.isNode()) {
-		const outs = el.outgoers("edge"), ins = el.incomers("edge").not(outs);
+		const outs = el.outgoers("edge").not(".covered"), ins = el.incomers("edge").not(".covered").not(outs);
 		outs.addClass("out"); ins.addClass("in"); el.addClass("focus");
 		return el.union(outs).union(ins).union(outs.targets()).union(ins.sources());
 	}
@@ -621,7 +706,7 @@ function entityMatches(x, type) {
 	if (F.type !== "all" && F.type !== type) return false;
 	const q = norm(F.text.trim());
 	if (q) {
-		const t = norm(x.title), d = norm(x.description);
+		const t = norm(x.title + " " + (x.en || "")), d = norm(x.description);
 		if (F.scope === "title" ? !t.includes(q) : F.scope === "description" ? !d.includes(q) : !(t.includes(q) || d.includes(q))) return false;
 	}
 	if (type === "edge") {
@@ -666,6 +751,7 @@ function applyFilters() {
 			cy.edges().forEach(e => { if (!vis.shownE.has(e.id())) e.addClass("hidden"); });
 			realNodes().forEach(n => { if (!vis.shownN.has(n.id())) n.addClass("hidden"); else if (vis.faded.has(n.id())) n.addClass("faded"); });
 			cy.nodes(".zone").forEach(z => { if (!z.children().some(c => !c.hasClass("hidden"))) z.addClass("hidden"); });
+			refreshBundleData();
 		});
 		spreadLoops();
 	}
@@ -708,7 +794,7 @@ function syncFilterUI() {
 	$$("#fattrs .chip").forEach(c => c.dataset.state = F.include.has(c.dataset.val) ? "in" : F.exclude.has(c.dataset.val) ? "out" : "");
 	for (const side of ["source", "target"]) {
 		const list = side === "source" ? F.sources : F.targets;
-		$(`#ep-${side} .chips`).innerHTML = list.map(id => `<button type="button" class="chip" data-state="in" data-rm="${esc(id)}">${esc(IDX.node.get(id)?.title || id)} <svg class="i" style="width:14px;height:14px"><use href="#i-x"/></svg></button>`).join("");
+		$(`#ep-${side} .chips`).innerHTML = list.map(id => `<button type="button" class="chip" data-state="in" data-rm="${esc(id)}">${esc(nm(IDX.node.get(id)) || id)} <svg class="i" style="width:14px;height:14px"><use href="#i-x"/></svg></button>`).join("");
 	}
 	if ($("#ftext").value !== F.text) $("#ftext").value = F.text;
 	$("#filter-scope").value = F.scope;
@@ -737,12 +823,12 @@ function openFilters(open) {
 function makePicker(box, { multi, get, set }) {
 	const input = $("input", box), dd = $(".dropdown", box);
 	let act = 0, items = [];
-	const title = id => IDX.node.get(id)?.title || "";
+	const title = id => nm(IDX.node.get(id));
 	const draw = () => {
 		const q = norm(input.value), cur = get();
-		items = DATA.nodes.filter(n => (!multi || !cur.includes(n.id)) && (!q || norm(n.title).includes(q))).sort((a, b) => collator.compare(a.title, b.title)).slice(0, 40);
+		items = DATA.nodes.filter(n => (!multi || !cur.includes(n.id)) && (!q || norm(n.title + " " + (n.en || "")).includes(q))).sort((a, b) => collator.compare(nm(a), nm(b))).slice(0, 40);
 		act = Math.min(act, Math.max(0, items.length - 1));
-		dd.innerHTML = items.map((n, i) => `<li role="option" data-id="${esc(n.id)}" class="${i === act ? "act" : ""}">${esc(n.title)}</li>`).join("") || `<li style="cursor:default;color:var(--ink-soft)">Aucune position</li>`;
+		dd.innerHTML = items.map((n, i) => `<li role="option" data-id="${esc(n.id)}" class="${i === act ? "act" : ""}">${esc(nm(n))}</li>`).join("") || `<li style="cursor:default;color:var(--ink-soft)">Aucune position</li>`;
 		dd.classList.remove("hidden");
 	};
 	const pick = id => {
@@ -827,7 +913,7 @@ function renderPath() {
 	const total = edges.reduce((s, e) => s + (e.difficulty || 0), 0), unrated = edges.some(e => !e.difficulty);
 	box.innerHTML = `<ol class="steps"><li class="start">${posLink(IDX.node.get(PATH.from))}</li>${edges.map(e => {
 		const cv = edgeColorValue(e);
-		return `<li><button type="button" class="move" data-open="${esc(e.id)}"><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(e.title)}</span><span class="to">→ ${esc(IDX.node.get(e.target)?.title)}</span></button></li>`;
+		return `<li><button type="button" class="move" data-open="${esc(e.id)}"><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(nm(e))}</span><span class="to">→ ${esc(nm(IDX.node.get(e.target)))}</span></button></li>`;
 	}).join("")}</ol><p class="path-msg">${edges.length} étape${edges.length > 1 ? "s" : ""} · ${total ? `difficulté cumulée ${total}${unrated ? " (certaines non notées)" : ""}` : "difficulté non notée"}${pathOdds(edges)}</p>`;
 }
 
@@ -842,7 +928,7 @@ function pathOdds(edges) {
 	return ` · réussite estimée ${p >= .1 ? Math.round(p * 100) : (p * 100).toFixed(1)} %${rated.length < edges.length ? " (en partie supposée)" : ""}`;
 }
 function renderDisplayMenu() {
-	const root = IDX.node.get(UI.fluxRoot)?.title || "Debout";
+	const root = nm(IDX.node.get(UI.fluxRoot)) || "Debout";
 	const radio = (name, v, label, cur, extra = "") => `<label><input type="radio" name="${name}" value="${esc(v)}" ${v === cur ? "checked" : ""}>${label}${extra}</label>`;
 	const check = (name, label, on, disabled = false) => `<label${disabled ? ' style="opacity:.5"' : ""}><input type="checkbox" name="${name}" ${on ? "checked" : ""} ${disabled ? "disabled" : ""}>${label}</label>`;
 	$("#display-menu").innerHTML =
@@ -851,9 +937,11 @@ function renderDisplayMenu() {
 		radio("layout", "physique", "Physique", UI.layout, `<small>en direct, à manipuler</small>`) +
 		radio("layout", "flux", "Flux", UI.layout, `<small>depuis ${esc(root)}</small>`) +
 		radio("layout", "fixe", "Plan enregistré", UI.layout, `<small>positions posées à la main</small>`) +
+		`<h4>Noms des techniques</h4>` + radio("lang", "en", "Anglais", UI.lang, `<small>Knee Cut, Kimura…</small>`) + radio("lang", "fr", "Français", UI.lang) +
 		`<h4>Colorer les transitions par</h4>` + colorOptions().map(o => radio("colorby", o.id, esc(o.name), UI.colorBy)).join("") +
 		`<h4>Options</h4>` +
 		check("zones", "Regrouper par famille", UI.zones, UI.layout === "flux" || UI.layout === "physique") +
+		check("bundle", "Réunir les transitions parallèles", UI.bundle, UI.layout === "flux") +
 		check("loops", "Soumissions (boucles)", UI.loops) +
 		check("sizeByDeg", "Taille selon le nombre de liens", UI.sizeByDeg) +
 		`<h4>Aide</h4><label><input type="checkbox" style="visibility:hidden" disabled><button type="button" class="linkish" data-act="help">Lire la carte, crédits</button></label>`;
@@ -883,7 +971,7 @@ function renderLegend() {
 function renderList(vis) {
 	const box = $("#list-view");
 	if (UI.view !== "list") return;
-	const byFam = (a, b) => famOrder(a) - famOrder(b) || collator.compare(a.title, b.title);
+	const byFam = (a, b) => famOrder(a) - famOrder(b) || collator.compare(nm(a), nm(b));
 	const swatch = (v, big) => `<span class="sw" style="--sw:${v ? valColors(v).fill : "transparent"};--sw-b:${v ? valColors(v).stroke : "var(--ink-soft)"}${big ? ";width:16px;height:16px" : ""}"></span>`;
 	let html = "";
 	if (F.type === "node") {
@@ -891,7 +979,7 @@ function renderList(vis) {
 		vis.nodes.filter(n => vis.shownN.has(n.id)).sort(byFam).forEach(n => { const v = nodeColorValue(n); const k = v ? v.id : "_"; if (!groups.has(k)) groups.set(k, { v, items: [] }); groups.get(k).items.push(n); });
 		for (const { v, items } of groups.values()) {
 			html += `<section class="lgroup"><h3>${swatch(v, true)}${v ? esc(v.title) : "Sans famille"} <small>${items.length}</small></h3><div class="lrows">` +
-				items.map(n => { const o = (IDX.out.get(n.id) || []).length, i = (IDX.inc.get(n.id) || []).length; return `<button type="button" class="lrow ${vis.faded.has(n.id) ? "faded" : ""}" data-open="${esc(n.id)}">${swatch(v)}<span><span class="t">${esc(n.title)}</span></span><span class="meta">${o} sortie${o > 1 ? "s" : ""} · ${i} entrée${i > 1 ? "s" : ""}</span></button>`; }).join("") + `</div></section>`;
+				items.map(n => { const o = (IDX.out.get(n.id) || []).length, i = (IDX.inc.get(n.id) || []).length; return `<button type="button" class="lrow ${vis.faded.has(n.id) ? "faded" : ""}" data-open="${esc(n.id)}">${swatch(v)}<span><span class="t">${esc(nm(n))}</span></span><span class="meta">${o} sortie${o > 1 ? "s" : ""} · ${i} entrée${i > 1 ? "s" : ""}</span></button>`; }).join("") + `</div></section>`;
 		}
 	} else {
 		const groups = new Map();
@@ -900,12 +988,12 @@ function renderList(vis) {
 		if (F.type === "all") vis.nodes.filter(n => vis.mNodes.has(n.id) && !groups.has(n.id)).forEach(n => srcs.push(n));
 		const tOrder = e => { const t = typeOf(e); return t ? IDX.typeAttr.values.indexOf(t) : 99; };
 		for (const n of srcs) {
-			const items = (groups.get(n.id) || []).sort((a, b) => tOrder(a) - tOrder(b) || collator.compare(a.title, b.title));
+			const items = (groups.get(n.id) || []).sort((a, b) => tOrder(a) - tOrder(b) || collator.compare(nm(a), nm(b)));
 			const v = nodeColorValue(n);
-			html += `<section class="lgroup ${F.type === "all" && !vis.mNodes.has(n.id) ? "faded" : ""}"><h3>${swatch(v, true)}<button type="button" data-open="${esc(n.id)}">${esc(n.title)}</button> <small>${items.length ? items.length + " transition" + (items.length > 1 ? "s" : "") : "position"}</small></h3>` +
+			html += `<section class="lgroup ${F.type === "all" && !vis.mNodes.has(n.id) ? "faded" : ""}"><h3>${swatch(v, true)}<button type="button" data-open="${esc(n.id)}">${esc(nm(n))}</button> <small>${items.length ? items.length + " transition" + (items.length > 1 ? "s" : "") : "position"}</small></h3>` +
 				(items.length ? `<div class="lrows">${items.map(e => {
 					const cv = edgeColorValue(e), t = typeOf(e), loop = e.source === e.target;
-					return `<button type="button" class="lrow" data-open="${esc(e.id)}"><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span><span class="t">${esc(e.title)}</span><span class="sub">${loop ? "Soumission depuis cette position" : "→ " + esc(IDX.node.get(e.target)?.title)}</span></span><span class="meta">${t ? `<span class="pill" style="${pillStyle(t)}">${esc(t.title)}</span>` : ""}${stars(e.difficulty)}</span></button>`;
+					return `<button type="button" class="lrow" data-open="${esc(e.id)}"><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span><span class="t">${esc(nm(e))}</span><span class="sub">${loop ? "Soumission depuis cette position" : "→ " + esc(nm(IDX.node.get(e.target)))}</span></span><span class="meta">${t ? `<span class="pill" style="${pillStyle(t)}">${esc(nm(t))}</span>` : ""}${stars(e.difficulty)}</span></button>`;
 				}).join("")}</div>` : "") + `</section>`;
 		}
 	}
@@ -918,7 +1006,7 @@ function renderList(vis) {
 function richHTML(text) {
 	const inline = s => esc(s)
 		.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-		.replace(/@([A-Za-z0-9_\-]+)/g, (m, id) => { const x = ent(id); return x ? `<button type="button" class="elink" data-open="${esc(id)}">${esc(x.title)}</button>` : m; });
+		.replace(/@([A-Za-z0-9_\-]+)/g, (m, id) => { const x = ent(id); return x ? `<button type="button" class="elink" data-open="${esc(id)}">${esc(nm(x))}</button>` : m; });
 	return String(text || "").replace(/\r/g, "").split(/\n{2,}/).map(block => {
 		let html = "", list = [], para = [];
 		const flushP = () => { if (para.length) html += `<p>${para.map(inline).join("<br>")}</p>`; para = []; };
@@ -959,7 +1047,7 @@ function glossarize(root) {
 function posLink(n) {
 	if (!n) return "";
 	const v = nodeColorValue(n), c = v ? valColors(v) : null;
-	return `<button type="button" class="poslink" data-open="${esc(n.id)}"><span class="sw" style="--sw:${c ? c.fill : "transparent"};--sw-b:${c ? c.stroke : "var(--ink-soft)"}"></span>${esc(n.title)}</button>`;
+	return `<button type="button" class="poslink" data-open="${esc(n.id)}"><span class="sw" style="--sw:${c ? c.fill : "transparent"};--sw-b:${c ? c.stroke : "var(--ink-soft)"}"></span>${esc(nm(n))}</button>`;
 }
 function openDetails(id, { push: pushHist = true } = {}) {
 	if (!ent(id)) return;
@@ -991,6 +1079,28 @@ function closeDetails() {
 	hideTip();
 	applyFocus();
 }
+// Photos (dataset ViCoS) : par position ; pour une transition, départ et arrivée
+function photoOf(id) {
+	const P = window.ROLLDEX_PHOTOS;
+	if (!P || !P.nodes || !P.nodes[id]) return null;
+	const [key, role] = P.nodes[id], ph = P.photos && P.photos[key];
+	if (!ph || !/^img\/positions\/[a-z0-9-]+\.jpg$/.test(ph.src)) return null;
+	return { src: ph.src, role: role || "" };
+}
+function photoCredit() {
+	const src = (window.ROLLDEX_PHOTOS && window.ROLLDEX_PHOTOS.source) || {};
+	return `Photo <a href="${esc(src.url || "https://vicos.si/resources/jiujitsu/")}" target="_blank" rel="noopener noreferrer">ViCoS</a>, <a href="${esc(src.licenseUrl || "https://creativecommons.org/licenses/by-nc-sa/4.0/")}" target="_blank" rel="noopener noreferrer">${esc(src.license || "CC BY-NC-SA 4.0")}</a>`;
+}
+function photoHTML(x, edge) {
+	if (!edge) {
+		const p = photoOf(x.id);
+		return p ? `<figure class="photo"><img src="${esc(p.src)}" alt="Photo : ${esc(nm(x))}" width="372" height="248" loading="lazy"><figcaption>${p.role ? esc(p.role) + " " : ""}<span>${photoCredit()}</span></figcaption></figure>` : "";
+	}
+	const a = photoOf(x.source), b = x.source === x.target ? null : photoOf(x.target);
+	if (!a && !b) return "";
+	const cell = (p, id, lbl) => p ? `<div><img src="${esc(p.src)}" alt="Photo : ${esc(nm(IDX.node.get(id)))}" width="186" height="124" loading="lazy"><small>${lbl}</small></div>` : `<div class="none"><small>${lbl}</small></div>`;
+	return `<figure class="photo pair">${x.source === x.target ? cell(a, x.source, "Position") : cell(a, x.source, "Départ") + cell(b, x.target, "Arrivée")}<figcaption><span>${photoCredit()}</span></figcaption></figure>`;
+}
 // Estimations BJJGraph : barres de proportion, avec la source
 function statsHTML(st) {
 	const src = (window.ROLLDEX_EXTRA && window.ROLLDEX_EXTRA.source) || {};
@@ -1007,12 +1117,14 @@ function renderDetails() {
 	$("#d-back").disabled = UI.histIdx <= 0;
 	$("#d-fwd").disabled = UI.histIdx >= UI.hist.length - 1;
 	const kind = edge ? (x.source === x.target ? "Soumission" : "Transition") : "Position";
-	$("#d-title").innerHTML = `<span class="kind">${kind}</span>${esc(x.title)}`;
+	const alt = altName(x);
+	$("#d-title").innerHTML = `<span class="kind">${kind}</span>${esc(nm(x))}${alt ? `<span class="alt-name">${esc(alt)}</span>` : ""}`;
 	let h = "";
 	if (edge) {
 		const s = IDX.node.get(x.source), t = IDX.node.get(x.target);
 		h += `<div class="route">${posLink(s)}${x.source === x.target ? `<span class="arrow">↻ finit l'échange</span>` : `<span class="arrow">→</span>${posLink(t)}`}</div>`;
 	}
+	h += photoHTML(x, edge);
 	if (UI.editing) h += `<div><span class="code-chip" title="À écrire dans une description pour créer un lien">@${esc(id)}</span></div>`;
 	const acts = [];
 	if (edge) { const mine = USER.mine.includes(id); acts.push(`<button type="button" class="btn ${mine ? "" : "primary"}" data-act="toggle-mine"><svg class="i"><use href="#i-${mine ? "x" : "star"}"/></svg>${mine ? "Retirer de mon graphe" : "Ajouter à mon graphe"}</button>`); }
@@ -1034,7 +1146,7 @@ function renderDetails() {
 		const row = (e, dir) => {
 			const t = typeOf(e), cv = edgeColorValue(e), other = IDX.node.get(dir === "out" ? e.target : e.source);
 			const dim = !vis.shownE.has(e.id) ? ' style="opacity:.5"' : "";
-			return `<button type="button" class="move" data-open="${esc(e.id)}"${dim}><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(e.title)}</span><span class="to">${e.source === e.target ? (t ? esc(t.title) : "") : (dir === "out" ? "→ " : "← ") + esc(other?.title)}</span></button>`;
+			return `<button type="button" class="move" data-open="${esc(e.id)}"${dim}><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(nm(e))}</span><span class="to">${e.source === e.target ? (t ? esc(nm(t)) : "") : (dir === "out" ? "→ " : "← ") + esc(nm(other))}</span></button>`;
 		};
 		const subs = outs.filter(e => e.source === e.target), moves = outs.filter(e => e.source !== e.target);
 		if (moves.length) h += `<h4>Depuis cette position · ${moves.length}</h4><div class="moves">${moves.map(e => row(e, "out")).join("")}</div>`;
@@ -1187,7 +1299,7 @@ function serverSave() {
 			if (r.ok) { STORE.rev = r.body.rev; setStatus("saved"); }
 			else if (r.status === 409 && r.body) {
 				STORE.pending = false;
-				DATA = r.body.graph ? sanitize(r.body.graph) : defaultData(); STORE.rev = r.body.rev || 0; STORE.lastJSON = JSON.stringify(DATA);
+				DATA = r.body.graph ? fillEnglish(sanitize(r.body.graph)) : defaultData(); STORE.rev = r.body.rev || 0; STORE.lastJSON = JSON.stringify(DATA);
 				commitView();
 				setStatus("error", "Conflit : version du serveur rechargée");
 				toast("Le graphe a été modifié ailleurs entre-temps : la version du serveur est rechargée, refais ta dernière modification.", 6000);
@@ -1204,7 +1316,7 @@ function serverSave() {
 async function loadServerGraph() {
 	try {
 		const r = await api("api/graph");
-		if (r.ok && r.body && r.body.graph) { DATA = sanitize(r.body.graph); STORE.rev = r.body.rev || 0; }
+		if (r.ok && r.body && r.body.graph) { DATA = fillEnglish(sanitize(r.body.graph)); STORE.rev = r.body.rev || 0; }
 		else { DATA = defaultData(); STORE.rev = 0; }
 	} catch { return; }
 	STORE.lastJSON = JSON.stringify(DATA);
@@ -1274,7 +1386,7 @@ async function initClaudeDb() {
 			if (first && !snap.metadata.fromCache) { first = false; clearTimeout(timer); storageNote(); }
 			if (!snap.exists) return;
 			const body = snap.data();
-			const g = sanitize(body && body.graph);
+			const g = fillEnglish(sanitize(body && body.graph));
 			const json = JSON.stringify(g);
 			if (json === STORE.lastJSON || json === JSON.stringify(DATA)) { STORE.lastJSON = json; return; }
 			if (UI.layoutEditing) { STORE.pendingRemote = g; return; }
@@ -1331,10 +1443,11 @@ function openEditor(type, id = null) {
 	const x = id ? ent(id) : null, isNew = !x, d = $("#dlg-entity");
 	d.dataset.type = type; d.dataset.id = id || "";
 	$("#ent-title").textContent = (isNew ? "Nouvelle " : "Modifier la ") + (type === "node" ? "position" : "transition");
-	const nodesSorted = [...DATA.nodes].sort((a, b) => collator.compare(a.title, b.title));
-	const opt = sel => nodesSorted.map(n => `<option value="${esc(n.id)}" ${n.id === sel ? "selected" : ""}>${esc(n.title)}</option>`).join("");
+	const nodesSorted = [...DATA.nodes].sort((a, b) => collator.compare(nm(a), nm(b)));
+	const opt = sel => nodesSorted.map(n => `<option value="${esc(n.id)}" ${n.id === sel ? "selected" : ""}>${esc(nm(n))}</option>`).join("");
 	const cur = UI.current && IDX.node.has(UI.current) ? UI.current : (UI.current && IDX.edge.has(UI.current) ? IDX.edge.get(UI.current).target : nodesSorted[0]?.id);
-	let h = `<div class="frow"><label for="ent-name">Titre</label><input id="ent-name" class="field" required maxlength="120" value="${esc(x ? x.title : "")}"></div>`;
+	let h = `<div class="grid2"><div class="frow"><label for="ent-name">Titre (français)</label><input id="ent-name" class="field" required maxlength="120" value="${esc(x ? x.title : "")}"></div>` +
+		`<div class="frow"><label for="ent-en">Nom anglais</label><input id="ent-en" class="field" maxlength="120" value="${esc(x ? x.en || "" : "")}" placeholder="ex. Knee Cut Pass"></div></div>`;
 	if (isNew) h += `<div class="frow"><label for="ent-id">Identifiant (pour les liens @…)</label><input id="ent-id" class="field" maxlength="60" pattern="[A-Za-z0-9_\\-]+" placeholder="calculé depuis le titre"></div>`;
 	if (type === "edge") {
 		h += `<div class="grid2"><div class="frow"><label for="ent-src">Part de</label><select id="ent-src" class="field">${opt(x ? x.source : cur)}</select></div><div class="frow"><label for="ent-tgt">Arrive à</label><select id="ent-tgt" class="field">${opt(x ? x.target : cur)}</select></div></div>
@@ -1354,7 +1467,7 @@ function saveEditor(ev) {
 	const title = $("#ent-name").value.trim();
 	if (!title) { $("#ent-name").focus(); return; }
 	const attrs = $$("#ent-attrs .chip.on").map(c => c.dataset.pick);
-	const video = httpsOnly($("#ent-video").value), description = $("#ent-desc").value;
+	const video = httpsOnly($("#ent-video").value), description = $("#ent-desc").value, en = $("#ent-en").value.trim();
 	let id = oldId;
 	if (!oldId) {
 		const wanted = ($("#ent-id").value || "").trim();
@@ -1363,18 +1476,18 @@ function saveEditor(ev) {
 	}
 	if (type === "node") {
 		const n = IDX.node.get(id);
-		if (n) Object.assign(n, { title, attrs, video, description });
+		if (n) Object.assign(n, { title, en, attrs, video, description });
 		else {
 			let pos = null;
 			if (cy && activeLayout() !== "flux") { const e = cy.extent(); pos = { x: Math.round((e.x1 + e.x2) / 2), y: Math.round((e.y1 + e.y2) / 2) }; }
-			DATA.nodes.push({ id, title, attrs, video, description, pos });
+			DATA.nodes.push({ id, title, en, attrs, video, description, pos });
 		}
 	} else {
 		const source = $("#ent-src").value, target = $("#ent-tgt").value;
 		const difficulty = $("#ent-diff").value ? +$("#ent-diff").value : null;
 		const e = IDX.edge.get(id);
-		if (e) Object.assign(e, { title, attrs, video, description, source, target, difficulty });
-		else DATA.edges.push({ id, title, attrs, video, description, source, target, difficulty });
+		if (e) Object.assign(e, { title, en, attrs, video, description, source, target, difficulty });
+		else DATA.edges.push({ id, title, en, attrs, video, description, source, target, difficulty });
 	}
 	DATA = sanitize(DATA);
 	d.close();
@@ -1530,7 +1643,8 @@ function bind() {
 		const t = ev.target;
 		if (t.name === "colorby") { UI.colorBy = t.value; saveUI(); recolor(); if (UI.view === "list") applyFilters(); if (PATH.open) renderPath(); }
 		else if (t.name === "layout") setLayout(t.value);
-		else if (["zones", "loops", "sizeByDeg"].includes(t.name)) { UI[t.name] = t.checked; saveUI(); renderGraph(); }
+		else if (t.name === "lang") { UI.lang = t.value === "fr" ? "fr" : "en"; saveUI(); relabel(); }
+		else if (["zones", "loops", "sizeByDeg", "bundle"].includes(t.name)) { UI[t.name] = t.checked; saveUI(); renderGraph({ keepView: true }); }
 	});
 	$("#legend-toggle").addEventListener("click", () => { const l = $("#legend"), on = !l.classList.contains("show"); l.classList.toggle("show", on); $("#legend-toggle").setAttribute("aria-expanded", on); });
 	$("#legend").addEventListener("click", ev => {
@@ -1618,7 +1732,7 @@ function bind() {
 	$("#import-go").addEventListener("click", async () => {
 		let raw;
 		try { raw = JSON.parse($("#import-txt").value); } catch { toast("Ce n'est pas du JSON valide."); return; }
-		const g = sanitize(raw);
+		const g = fillEnglish(sanitize(raw));
 		if (!g.nodes.length) { toast("Aucune position trouvée dans ces données."); return; }
 		$("#dlg-data").close();
 		if (!await confirmBox("Importer", `Remplacer le graphe actuel par ${g.nodes.length} positions et ${g.edges.length} transitions ?`, "Remplacer")) return;
