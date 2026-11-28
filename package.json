@@ -1,6 +1,6 @@
 {
   "name": "rolldex",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Carte des positions et transitions du jiu-jitsu brésilien no-gi (inspirée de Rockédex).",
   "license": "MIT",

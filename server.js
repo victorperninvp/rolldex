@@ -20,7 +20,7 @@ const fsp = fs.promises;
 const path = require("path");
 const crypto = require("crypto");
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, "public");
 

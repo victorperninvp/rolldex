@@ -175,6 +175,16 @@ textarea.field{min-height:150px;resize:vertical;line-height:1.45}
 .details-head{display:flex;align-items:flex-start;gap:2px;padding:10px 8px 10px;border-bottom:1px solid var(--line)}
 .details-head h3{flex:1;margin:4px 6px 0;font:600 24px/1.12 var(--display);text-wrap:balance}
 .kind{display:block;margin-bottom:4px;font:600 11px/1.2 var(--font);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft)}
+.alt-name{display:block;margin-top:3px;font:400 14px/1.3 var(--font);color:var(--ink-soft)}
+.photo{margin:14px 0 4px}
+.photo img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:8px;background:var(--surface-3)}
+.photo figcaption{margin-top:6px;font-size:12.5px;color:var(--ink-soft);line-height:1.45}
+.photo figcaption span{white-space:nowrap}
+.photo figcaption a{color:inherit}
+.photo.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.photo.pair figcaption{grid-column:1/-1;margin-top:0}
+.photo.pair small{display:block;margin-top:4px;font-size:12px;color:var(--ink-soft)}
+.photo.pair .none{display:flex;align-items:flex-end;aspect-ratio:3/2;padding:8px;border:1px dashed var(--line-strong);border-radius:8px}
 .details-body{flex:1;overflow:auto;padding:12px 16px 20px}
 .details-body h4{margin:20px 0 8px}
 .details-body h4:first-child{margin-top:4px}
@@ -449,8 +459,8 @@ footer .grow{margin-left:auto;font-variant-numeric:tabular-nums}
 <footer>
  <span>Inspiré de <a href="https://gitlab.crans.org/tkitwa/rockedex">Rockédex</a> (licence MIT)</span>
  <span id="storage-note"></span>
- <span>Estimations no-gi : <a href="https://bjjgraph.org">BJJGraph</a> (usage non commercial)</span>
- <span class="grow">Rolldex 0.3</span>
+ <span>Estimations no-gi : <a href="https://bjjgraph.org">BJJGraph</a> · photos : <a href="https://vicos.si/resources/jiujitsu/">ViCoS</a> (usage non commercial)</span>
+ <span class="grow">Rolldex 0.4</span>
 </footer>
 
 <div id="tip" class="hidden" role="tooltip"></div>
@@ -502,6 +512,8 @@ footer .grow{margin-left:auto;font-variant-numeric:tabular-nums}
    <li>Une boucle sur une position = une soumission qui finit l'échange depuis là.</li>
    <li>Les cercles sont regroupés par famille (debout, gardes, passages, contrôles, positions subies, jambes) ; plus un cercle est gros, plus il est relié.</li>
    <li>Une flèche épaisse est une action souvent tentée en no-gi (estimations BJJGraph) ; les flèches fines n'ont pas d'estimation.</li>
+   <li>Quand plusieurs techniques relient les deux mêmes positions, elles forment un seul trait plus épais : survole-le pour la liste, touche-le (ou choisis une des deux positions) pour les voir une par une. « Affichage » permet de désactiver ce regroupement.</li>
+   <li>Les noms des techniques sont en anglais par défaut (comme sur les tapis) ; « Affichage → Noms des techniques » passe en français. La recherche trouve les deux.</li>
   </ul>
   <h4>Explorer</h4>
   <ul>
@@ -522,6 +534,7 @@ footer .grow{margin-left:auto;font-variant-numeric:tabular-nums}
   <p>Une ligne vide sépare les paragraphes, « - » fait une liste, <code>**gras**</code> met en gras et <code>@identifiant</code> crée un lien vers une autre fiche. Les mots du lexique (underhook, frame, knee line…) sont soulignés avec leur définition.</p>
   <h4>Crédits</h4>
   <p>Rolldex reprend l'idée et l'interface de <a href="https://gitlab.crans.org/tkitwa/rockedex">Rockédex</a> de Thibaud Vincent (licence MIT), pensé pour le rock. Graphe dessiné avec Cytoscape.js, dispositions fCoSE (iVis-at-Bilkent) et Cola (WebCola), polices IBM Plex (OFL). Le contenu technique est une base de départ : vérifie-le avec ton coach et le règlement de tes compétitions.</p>
+  <p>Photos de positions : <a href="https://vicos.si/resources/jiujitsu/">Brazilian Jiu-Jitsu Positions Dataset</a> (ViCoS Lab, Université de Ljubljana ; V. Hudovernik et D. Skočaj, MMSports '22), images recadrées et réduites, sous licence <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> : usage non commercial, partage dans les mêmes conditions.</p>
   <p>Les transitions marquées « BJJGraph » et les estimations « tentée / réussie » viennent de <a href="https://bjjgraph.org">BJJGraph</a> (Required Notice: Copyright 2024-2026 Diogo Seca, https://bjjgraph.org), sous <a href="https://polyformproject.org/licenses/noncommercial/1.0.0">PolyForm Noncommercial 1.0.0</a> : ces données ne peuvent pas servir à un usage commercial. Ce sont des estimations rédigées, pas des mesures.</p>
   <p id="help-storage" class="hint"></p>
  </div>
@@ -535,6 +548,7 @@ footer .grow{margin-left:auto;font-variant-numeric:tabular-nums}
 <script src="vendor/cytoscape-cola-2.5.1.js"></script>
 <script src="data.js"></script>
 <script src="data-bjjgraph.js"></script>
+<script src="data-photos.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

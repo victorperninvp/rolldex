@@ -6,7 +6,8 @@ retenir les enchaînements. C'est une adaptation de [Rockédex](https://gitlab.c
 
 Contenu de départ : 33 positions, 102 transitions écrites pour Rolldex (dont 20 soumissions) et
 79 transitions importées de [BJJGraph](https://bjjgraph.org), avec des estimations no-gi « tentée / réussie »
-sur 134 transitions. 5 attributs et un lexique. C'est une base à vérifier et à compléter avec ton coach.
+sur 134 transitions. Noms des techniques en anglais (et en français), photos de 15 positions,
+5 attributs et un lexique. C'est une base à vérifier et à compléter avec ton coach.
 
 ---
 
@@ -105,6 +106,16 @@ rolldex.example.org {
   - couleurs des flèches par type, soumission, système, source, difficulté ou tes étiquettes ; taille des
     cercles selon leur nombre de liens ; épaisseur des flèches selon la fréquence estimée en no-gi.
   - Les titres des flèches apparaissent au survol, à la sélection ou en zoomant.
+  - Les transitions qui relient les deux mêmes positions forment un seul trait (plus épais) : survol =
+    liste des techniques, toucher = les afficher une par une ; elles se détaillent aussi quand on choisit
+    une des deux positions ou qu'un enchaînement passe par là (désactivable dans « Affichage »).
+  - La disposition de départ a été choisie parmi 40 essais de forces : celle qui croise le moins de
+    flèches (−37 % de croisements par rapport à la 0.3).
+- **Noms des techniques** en anglais par défaut (Knee Cut Pass, Kimura, Single Leg X…) ou en français
+  (« Affichage → Noms des techniques ») ; la fiche montre l'autre nom en sous-titre et la recherche
+  trouve les deux.
+- **Photos** : 15 positions ont une photo (debout, gardes fermée/ouverte/demi, 50/50, side control,
+  monté, tortue, dos), avec qui tu es sur l'image ; la fiche d'une transition montre départ et arrivée.
 - **Estimations no-gi** : la fiche d'une transition affiche, quand BJJGraph la répertorie, la part des
   situations où elle est tentée et son taux de réussite. Ce sont des estimations rédigées, pas des mesures.
 - **Enchaîner** : le plus court chemin, le plus simple (difficulté) ou le plus sûr (produit des taux de
@@ -135,7 +146,7 @@ Le format exporté (et stocké par le serveur) est :
   "nodes": [{ "id": "papillon", "title": "Garde assise / papillon", "description": "…", "video": "",
               "attrs": ["f_guard"], "pos": { "x": 662, "y": 124 } }],
   "edges": [{ "id": "butterfly_sweep", "title": "Butterfly sweep", "source": "papillon", "target": "demi_dessus",
-              "difficulty": 2, "description": "…", "video": "", "attrs": ["t_sweep", "sys_fond"],
+              "en": "Butterfly Sweep", "difficulty": 2, "description": "…", "video": "", "attrs": ["t_sweep", "sys_fond"],
               "stats": { "attempt": 6, "success": 45, "url": "https://bjjgraph.org/…", "name": "Butterfly Sweep" } }],
   "definitions": [{ "word": "underhook", "synonyms": ["underhooks"], "definition": "…" }]
 }
@@ -152,11 +163,13 @@ portée `node` donne la couleur et les zones des positions ; le premier de port�
   traduites depuis [bjjgraph.org](https://bjjgraph.org) ([dépôt](https://github.com/diogoseca/bjjgraph)).
   Fusionnées au chargement : une transition déjà présente dans Rolldex garde son texte et reçoit
   seulement les estimations. Elles portent l'attribut « Source : BJJGraph », que l'on peut filtrer.
+- **Photos** (`public/data-photos.js`, `public/img/positions/`) : 9 images du
+  [Brazilian Jiu-Jitsu Positions Dataset](https://vicos.si/resources/jiujitsu/) (ViCoS Lab, Université de
+  Ljubljana ; V. Hudovernik et D. Skočaj, MMSports '22), recadrées et réduites. Sous CC BY-NC-SA 4.0.
+  Le dataset ne sert que pour ces photos : ses enchaînements sont mis en scène (chaque position tenue
+  ~70 s puis inversée) et ne disent pas ce qui se passe en vrai combat.
 - Étudiés mais non intégrés : [GrappleMap](https://github.com/Eelis/GrappleMap) (domaine public, mais
-  découpé en centaines de positions intermédiaires animées en 3D, trop fin pour cette carte) et le
-  [jeu de données ViCoS](https://vicos.si/resources/jiujitsu/) (CC BY-NC-SA 4.0 : images de séances
-  filmées, 10 positions, conçu pour entraîner un classifieur d'images ; ses enchaînements sont mis en
-  scène et ne disent pas ce qui se passe en vrai combat).
+  découpé en centaines de positions intermédiaires animées en 3D, trop fin pour cette carte).
 
 ## Organisation des fichiers
 
@@ -166,6 +179,8 @@ public/            le site (à ouvrir ou à héberger tel quel)
   app.js           l'application
   data.js          les données de départ (Rolldex)
   data-bjjgraph.js transitions et estimations importées de BJJGraph (licence non commerciale)
+  data-photos.js   quelle photo pour quelle position (licence CC BY-NC-SA 4.0)
+  img/positions/   les photos (CC BY-NC-SA 4.0, voir LICENSE.txt du dossier)
   vendor/          Cytoscape.js 3.34.2, cytoscape-fcose 2.2.0 (+ cose-base, layout-base),
                    cytoscape-cola 2.5.1 (+ WebCola 3.4.0) — licences MIT
   fonts/           IBM Plex Sans et IBM Plex Sans Condensed (SIL Open Font License)
@@ -197,3 +212,9 @@ Polices IBM Plex : SIL Open Font License 1.1 (`public/fonts/OFL.txt`).
 **usage non commercial uniquement**. Required Notice: Copyright 2024-2026 Diogo Seca (https://bjjgraph.org).
 Pour un usage commercial du site, retire ce fichier (et sa ligne `<script>` dans `index.html`) : Rolldex
 fonctionne sans.
+
+`public/data-photos.js` et `public/img/positions/` : photos adaptées du Brazilian Jiu-Jitsu Positions
+Dataset (ViCoS Lab, Université de Ljubljana), sous
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) : usage non commercial, partage
+dans les mêmes conditions. Pour s'en passer, retire le fichier et sa ligne `<script>` : les fiches
+s'affichent sans photo.
