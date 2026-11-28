@@ -4,8 +4,9 @@ Les positions sont des cercles, les transitions des flèches : Rolldex range le 
 retenir les enchaînements. C'est une adaptation de [Rockédex](https://gitlab.crans.org/tkitwa/rockedex)
 (Thibaud Vincent, licence MIT), pensé à l'origine pour le rock.
 
-Contenu de départ : 29 positions, 96 transitions (dont 20 soumissions), 4 attributs, un lexique.
-C'est une base à vérifier et à compléter avec ton coach.
+Contenu de départ : 33 positions, 102 transitions écrites pour Rolldex (dont 20 soumissions) et
+79 transitions importées de [BJJGraph](https://bjjgraph.org), avec des estimations no-gi « tentée / réussie »
+sur 134 transitions. 5 attributs et un lexique. C'est une base à vérifier et à compléter avec ton coach.
 
 ---
 
@@ -93,14 +94,22 @@ rolldex.example.org {
 - **Survol / sélection** : les sorties d'une position (traits pleins) et ses entrées (pointillés)
   ressortent, le reste s'efface. Double-clic : cadrer son voisinage.
 - **Affichage** :
-  - *Carte par zones* : la disposition enregistrée, avec un fond par famille (garde, passage, contrôle…) ;
+  - *Carte* (par défaut) : les familles (debout, gardes, passages, contrôles, positions subies, jambes)
+    gardent leur place, puis un calcul de forces (fCoSE) équilibre les distances et évite les
+    chevauchements ; la carte prend la forme de l'écran. Lâcher une position déplacée laisse ses voisines
+    se réarranger doucement ;
+  - *Physique* : simulation en direct (Cola) : tire une position, les autres suivent ;
   - *Flux* : en colonnes, combien d'actions il faut depuis une position (bouton « Flux depuis ici » dans
     la fiche d'une position) ;
-  - *Organique* : disposition automatique par forces ;
-  - couleurs des flèches par type, soumission, système, difficulté ou tes étiquettes ; taille des
-    cercles selon leur nombre de liens.
-- **Enchaîner** : le plus court chemin (ou le plus simple) entre deux positions, avec les transitions
-  affichées. Combiné à « Mon graphe », il répond à « avec MON jeu, comment je vais de debout au dos ? ».
+  - *Plan enregistré* : les positions telles que l'admin les a posées (Éditer → Disposition) ;
+  - couleurs des flèches par type, soumission, système, source, difficulté ou tes étiquettes ; taille des
+    cercles selon leur nombre de liens ; épaisseur des flèches selon la fréquence estimée en no-gi.
+  - Les titres des flèches apparaissent au survol, à la sélection ou en zoomant.
+- **Estimations no-gi** : la fiche d'une transition affiche, quand BJJGraph la répertorie, la part des
+  situations où elle est tentée et son taux de réussite. Ce sont des estimations rédigées, pas des mesures.
+- **Enchaîner** : le plus court chemin, le plus simple (difficulté) ou le plus sûr (produit des taux de
+  réussite estimés, 40 % quand il manque) entre deux positions, avec les transitions affichées. Combiné à
+  « Mon graphe », il répond à « avec MON jeu, comment je vais de debout au dos ? ».
 - **Filtres** : texte, départ / arrivée, difficulté, attributs (clic = retenir, clic droit ou appui long
   = exclure). Dans un même attribut, deux valeurs retenues = l'une ou l'autre.
 - **Mon graphe / À ajouter** et **Mes étiquettes** (À apprendre, À utiliser plus souvent, Appris) :
@@ -122,17 +131,32 @@ Le format exporté (et stocké par le serveur) est :
 ```json
 {
   "attributes": [{ "id": "type", "name": "Type de transition", "scope": "edge",
-                   "values": [{ "id": "t_sweep", "title": "Sweep / relevé", "hue": 140, "sat": 70, "description": "…" }] }],
+                   "values": [{ "id": "t_sweep", "title": "Sweep / relevé", "color": "#008a17", "description": "…" }] }],
   "nodes": [{ "id": "papillon", "title": "Garde assise / papillon", "description": "…", "video": "",
               "attrs": ["f_guard"], "pos": { "x": 662, "y": 124 } }],
   "edges": [{ "id": "butterfly_sweep", "title": "Butterfly sweep", "source": "papillon", "target": "demi_dessus",
-              "difficulty": 2, "description": "…", "video": "", "attrs": ["t_sweep", "sys_fond"] }],
+              "difficulty": 2, "description": "…", "video": "", "attrs": ["t_sweep", "sys_fond"],
+              "stats": { "attempt": 6, "success": 45, "url": "https://bjjgraph.org/…", "name": "Butterfly Sweep" } }],
   "definitions": [{ "word": "underhook", "synonyms": ["underhooks"], "definition": "…" }]
 }
 ```
 
 `scope` vaut `node` (positions), `edge` (transitions) ou `global` (les deux). Le premier attribut de
 portée `node` donne la couleur et les zones des positions ; le premier de portée `edge` sert de « type ».
+`stats` est facultatif (pourcentages de 0 à 100).
+
+## Sources de données
+
+- **Rolldex** (`public/data.js`) : positions, transitions, descriptions et lexique écrits pour ce projet.
+- **BJJGraph** (`public/data-bjjgraph.js`) : 79 transitions et des estimations no-gi, sélectionnées et
+  traduites depuis [bjjgraph.org](https://bjjgraph.org) ([dépôt](https://github.com/diogoseca/bjjgraph)).
+  Fusionnées au chargement : une transition déjà présente dans Rolldex garde son texte et reçoit
+  seulement les estimations. Elles portent l'attribut « Source : BJJGraph », que l'on peut filtrer.
+- Étudiés mais non intégrés : [GrappleMap](https://github.com/Eelis/GrappleMap) (domaine public, mais
+  découpé en centaines de positions intermédiaires animées en 3D, trop fin pour cette carte) et le
+  [jeu de données ViCoS](https://vicos.si/resources/jiujitsu/) (CC BY-NC-SA 4.0 : images de séances
+  filmées, 10 positions, conçu pour entraîner un classifieur d'images ; ses enchaînements sont mis en
+  scène et ne disent pas ce qui se passe en vrai combat).
 
 ## Organisation des fichiers
 
@@ -140,9 +164,11 @@ portée `node` donne la couleur et les zones des positions ; le premier de port�
 public/            le site (à ouvrir ou à héberger tel quel)
   index.html       la page et ses styles
   app.js           l'application
-  data.js          les données de départ
-  vendor/          Cytoscape.js 3.34.2 (dessin du graphe, licence MIT)
-  fonts/           Barlow et Barlow Condensed (SIL Open Font License)
+  data.js          les données de départ (Rolldex)
+  data-bjjgraph.js transitions et estimations importées de BJJGraph (licence non commerciale)
+  vendor/          Cytoscape.js 3.34.2, cytoscape-fcose 2.2.0 (+ cose-base, layout-base),
+                   cytoscape-cola 2.5.1 (+ WebCola 3.4.0) — licences MIT
+  fonts/           IBM Plex Sans et IBM Plex Sans Condensed (SIL Open Font License)
 server.js          serveur Node sans dépendance (graphe partagé, connexion admin, sauvegardes)
 config.example.json, Dockerfile, package.json
 ```
@@ -156,10 +182,18 @@ disposition).
 Pas repris : comptes utilisateurs côté serveur (ici « Mon graphe » vit dans le navigateur), vidéos
 découpées en temps (ici, un simple lien vidéo par fiche), plusieurs graphes.
 
-Ajouté : zones par famille, mise en avant du voisinage, vue Flux, recherche d'enchaînement,
-taille selon les liens, export / import JSON.
+Ajouté : zones par famille, dispositions par forces (carte, physique en direct), mise en avant du
+voisinage, vue Flux, recherche d'enchaînement (dont « le plus sûr »), estimations no-gi, taille selon
+les liens, export / import JSON.
 
 ## Licences
 
-Rolldex : MIT (voir `LICENSE`). Cytoscape.js : MIT (`public/vendor/cytoscape-LICENSE.txt`).
-Polices Barlow : SIL Open Font License 1.1 (`public/fonts/OFL.txt`).
+Rolldex (code et `public/data.js`) : MIT (voir `LICENSE`). Cytoscape.js, cytoscape-fcose, cose-base,
+layout-base, cytoscape-cola, WebCola : MIT (fichiers `public/vendor/*-LICENSE.txt`).
+Polices IBM Plex : SIL Open Font License 1.1 (`public/fonts/OFL.txt`).
+
+`public/data-bjjgraph.js` est un travail dérivé de BJJGraph, distribué sous
+[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) :
+**usage non commercial uniquement**. Required Notice: Copyright 2024-2026 Diogo Seca (https://bjjgraph.org).
+Pour un usage commercial du site, retire ce fichier (et sa ligne `<script>` dans `index.html`) : Rolldex
+fonctionne sans.

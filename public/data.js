@@ -14,37 +14,42 @@
 const U = 138, V = 138; // pas de la grille de disposition (px)
 
 const attributes = [
+	// couleurs : palette catégorielle validée (daltonisme, contraste) — variantes sombres dans app.js
 	{ id: "famille", name: "Famille", scope: "node", values: [
-		["f_stand", "Debout", 40, "Les deux athlètes sont sur leurs pieds, ou l'un tient une jambe de l'autre."],
-		["f_guard", "Garde (dessous)", 150, "Tu es sur le dos ou assis et tu joues ta garde."],
-		["f_pass", "Passage (dessus)", 210, "Tu es au-dessus et tu dois franchir ses jambes."],
-		["f_dom", "Contrôle dominant", 330, "Tu as passé (ou contourné) ses jambes : tu contrôles et tu attaques."],
-		["f_bad", "En défense", 0, "Position subie : priorité à la sécurité, puis à la sortie."],
-		["f_legs", "Jambes (ashi)", 178, "Leg entanglements : les positions du jeu de leg locks, en attaque comme en défense."]
+		["f_stand", "Debout", "#f47230", "Les deux athlètes sont sur leurs pieds, ou l'un tient une jambe de l'autre."],
+		["f_guard", "Garde (dessous)", "#008a17", "Tu es sur le dos ou assis et tu joues ta garde."],
+		["f_pass", "Passage (dessus)", "#257de0", "Tu es au-dessus et tu dois franchir ses jambes."],
+		["f_dom", "Contrôle dominant", "#ee7fac", "Tu as passé (ou contourné) ses jambes : tu contrôles et tu attaques."],
+		["f_bad", "En défense", "#6a4ce2", "Position subie : priorité à la sécurité, puis à la sortie."],
+		["f_legs", "Jambes (ashi)", "#00b894", "Leg entanglements : les positions du jeu de leg locks, en attaque comme en défense."]
 	]},
 	{ id: "type", name: "Type de transition", scope: "edge", values: [
-		["t_takedown", "Takedown", 25, "Amener l'adversaire au sol depuis debout et finir dessus."],
-		["t_pull", "Tirage en garde", 48, "Aller au sol volontairement, sur le dos ou assis, pour jouer sa garde."],
-		["t_sweep", "Sweep / relevé", 140, "Renverser depuis le dessous, ou se relever (wrestle-up) pour finir dessus."],
-		["t_leg", "Entrée leg lock", 175, "Entrer dans un leg entanglement ou passer de l'un à l'autre."],
-		["t_pass", "Passage de garde", 215, "Franchir les jambes pour contrôler le buste."],
-		["t_escape", "Échappement", 268, "Sortir d'une position subie."],
-		["t_back", "Prise du dos", 315, "Arriver dans le dos : seatbelt + crochets ou body triangle."],
-		["t_sub", "Soumission", 355, "Clé ou étranglement : l'échange se termine (boucle sur la position)."],
-		["t_trans", "Transition", 205, "Changement de position sans franchir de « palier » majeur.", 10]
+		["t_takedown", "Takedown", "#f47230", "Amener l'adversaire au sol depuis debout et finir dessus."],
+		["t_pull", "Tirage en garde", "#f2a600", "Aller au sol volontairement, sur le dos ou assis, pour jouer sa garde."],
+		["t_sweep", "Sweep / relevé", "#008a17", "Renverser depuis le dessous, ou se relever (wrestle-up) pour finir dessus."],
+		["t_leg", "Entrée leg lock", "#00b894", "Entrer dans un leg entanglement ou passer de l'un à l'autre."],
+		["t_pass", "Passage de garde", "#257de0", "Franchir les jambes pour contrôler le buste."],
+		["t_escape", "Échappement", "#6a4ce2", "Sortir d'une position subie."],
+		["t_back", "Prise du dos", "#ee7fac", "Arriver dans le dos : seatbelt + crochets ou body triangle."],
+		["t_sub", "Soumission", "#ec4647", "Clé ou étranglement : l'échange se termine (boucle sur la position)."],
+		["t_trans", "Transition", "#8a929b", "Changement de position sans franchir de « palier » majeur."]
 	]},
 	{ id: "soumission", name: "Type de soumission", scope: "edge", values: [
-		["s_choke", "Étranglement", 355, "Compression des carotides (sang) ou, plus rarement, de la trachée."],
-		["s_arm", "Clé de bras", 20, "Hyper-extension du coude."],
-		["s_shoulder", "Clé d'épaule", 45, "Rotation de l'épaule : kimura, americana, omoplata."],
-		["s_heel", "Heel hook", 290, "Rotation du talon qui tord le genou. Très dangereux : serrer lentement à l'entraînement. Réservé aux ceintures marron et noire en IBJJF."],
-		["s_leg", "Autre leg lock", 255, "Clé de cheville, kneebar, toe hold…"]
+		["s_choke", "Étranglement", "#ec4647", "Compression des carotides (sang) ou, plus rarement, de la trachée."],
+		["s_arm", "Clé de bras", "#f47230", "Hyper-extension du coude (ou clé de poignet)."],
+		["s_shoulder", "Clé d'épaule", "#f2a600", "Rotation de l'épaule : kimura, americana, omoplata."],
+		["s_heel", "Heel hook", "#6a4ce2", "Rotation du talon qui tord le genou. Très dangereux : serrer lentement à l'entraînement. Réservé aux ceintures marron et noire en IBJJF."],
+		["s_leg", "Autre leg lock", "#00b894", "Clé de cheville, kneebar, toe hold, calf slicer…"]
 	]},
 	{ id: "systeme", name: "Système", scope: "global", values: [
-		["sys_fond", "Fondamentaux", 95, "Le socle à connaître en premier."],
-		["sys_lutte", "Lutte", 30, "Jeu debout et wrestle-ups."],
-		["sys_legs", "Leg locks", 178, "Le système d'attaques de jambes."],
-		["sys_dos", "Jeu de dos", 315, "Prendre, garder et finir le dos."]
+		["sys_fond", "Fondamentaux", "#257de0", "Le socle à connaître en premier."],
+		["sys_lutte", "Lutte", "#f47230", "Jeu debout et wrestle-ups."],
+		["sys_legs", "Leg locks", "#00b894", "Le système d'attaques de jambes."],
+		["sys_dos", "Jeu de dos", "#ee7fac", "Prendre, garder et finir le dos."]
+	]},
+	{ id: "source", name: "Source", scope: "edge", values: [
+		["o_rolldex", "Rolldex", "#257de0", "Rédigé pour Rolldex, en français."],
+		["o_bjjgraph", "BJJGraph", "#f47230", "Importé de BJJGraph (bjjgraph.org, licence non commerciale) : description en partie en anglais, statistiques estimées par BJJGraph."]
 	]}
 ];
 
@@ -106,6 +111,14 @@ const nodes = [
 	 "Aussi appelée inside sankaku ou honey hole : tes jambes forment un triangle autour de sa cuisse, entre ses jambes. Son genou est piégé : c'est la position la plus contrôlante des leg locks.\n\n- Finition principale : @inside_heel"],
 	["5050", "50/50", "f_legs", [8.4, 4.4], ["sys_legs"],
 	 "Vos jambes s'entremêlent de façon symétrique : chacun contrôle une jambe de l'autre de la même façon. Position neutre où les deux peuvent attaquer le talon.\n\n- Cacher ton talon avant d'attaquer le sien"],
+	["deep_half", "Deep half (dessous)", "f_guard", [2.2, 4.4], [],
+	 "Tu es sous l'adversaire, tête et épaules sous lui, enroulé autour de sa jambe avancée. Position très sûre contre l'écrasement, d'où partent de nombreux sweeps vers l'arrière.\n\n- Tête collée contre sa hanche, jamais à l'extérieur\n- Contrôler sa jambe à deux bras, tes jambes croisées sur la sienne"],
+	["dogfight", "Dogfight", "f_guard", [3.4, 6.2], ["sys_lutte"],
+	 "Vous êtes tous les deux sur les genoux, côte à côte, toi avec l'**underhook**. La charnière entre la demi-garde et la lutte : te relever sur un single leg, prendre le dos ou renverser.\n\n- Tête haute contre son épaule, hanches sous toi\n- Garder l'underhook face à son **overhook**"],
+	["truck", "Truck", "f_dom", [15.8, 7.4], ["sys_dos", "sys_legs"],
+	 "Position popularisée par le 10th Planet : depuis la tortue, tu es de côté derrière lui et tu contrôles une de ses jambes entre les tiennes. Elle mène au dos, au calf slicer et au twister.\n\n- Sa jambe verrouillée entre les tiennes, poids sur ses hanches\n- Contrôler le haut du corps avant de rouler"],
+	["crucifix", "Crucifix", "f_dom", [13.9, 8.4], ["sys_dos"],
+	 "Ses deux bras sont neutralisés : l'un piégé par tes jambes, l'autre contrôlé par ton bras, depuis la tortue ou le côté. Il ne peut plus défendre son cou.\n\n- Jambes croisées sur son bras, poitrine contre son dos\n- Finitions : étranglements et clés de bras"],
 	["jambe_piegee", "Jambe piégée (défense)", "f_legs", [7.45, 7.8], ["sys_legs"],
 	 "Il a piégé ta jambe dans un ashi. Cacher le talon, puis dégager la **knee line** avant toute rotation.\n\n- Ne pas rouler pour s'échapper tant que le genou est piégé : la rotation dans le mauvais sens blesse\n- Taper tôt : le heel hook fait mal tard"]
 ];
@@ -191,8 +204,16 @@ const edges = [
 	 "Avec l'**underhook**, monter sur le côté, saisir sa cheville et pousser pour le faire rouler. On arrive au-dessus, à côté de ses jambes : stabiliser."],
 	["underhook_dos", "Underhook → dos", "demi_dessous", "dos_dessus", "t_back", 3, ["sys_dos"],
 	 "Avec l'**underhook**, sortir la tête, passer sur le côté et derrière lui."],
-	["dogfight_up", "Wrestle-up (dogfight)", "demi_dessous", "single", "t_sweep", 2, ["sys_lutte"],
-	 "**Underhook**, remonter sur un genou (dogfight), puis se lever en contrôlant sa jambe. Finir comme un single leg."],
+	["dogfight_up", "Monter en dogfight", "demi_dessous", "dogfight", "t_trans", 2, ["sys_lutte"],
+	 "**Underhook**, sortir la tête et monter sur un genou, côte à côte avec lui."],
+	["deep_entry", "Plonger en deep half", "demi_dessous", "deep_half", "t_trans", 3, [],
+	 "Il t'écrase ou cherche à passer : glisser la tête sous lui et enrouler sa jambe avancée à deux bras."],
+
+	// DOGFIGHT
+	["dogfight_single", "Single leg depuis le dogfight", "dogfight", "single", "t_sweep", 2, ["sys_lutte"],
+	 "Saisir sa jambe la plus proche et se relever en poussant : on finit sur un single leg debout."],
+	["dogfight_back", "Prise du dos", "dogfight", "dos_dessus", "t_back", 3, ["sys_dos"],
+	 "Il se penche sur ton underhook : passer derrière lui en gardant l'underhook, puis rentrer les **crochets**."],
 	["kimura_demi", "Kimura", "demi_dessous", null, "t_sub", 2, ["s_shoulder"],
 	 "Il pose la main pour se baser : figure-four sur son poignet et rotation. Si la clé ne passe pas, elle sert de levier pour sweeper."],
 	["recompose_papillon", "Recomposer en papillon", "demi_dessous", "papillon", "t_trans", 1, ["sys_fond"],
@@ -338,6 +359,14 @@ const edges = [
 	["turtle_breakdown", "Retourner la tortue", "tortue_dessus", "side_dessus", "t_trans", 2, [],
 	 "Bloquer un bras et le faire basculer sur le dos pour finir en contrôle latéral."],
 
+	// TRUCK ET CRUCIFIX
+	["truck_entry", "Entrée en truck", "tortue_dessus", "truck", "t_trans", 3, ["sys_dos"],
+	 "Depuis la tortue, glisser une jambe entre les siennes et verrouiller sa jambe, puis rouler sur le côté."],
+	["truck_back", "Truck → dos", "truck", "dos_dessus", "t_back", 3, ["sys_dos"],
+	 "Garder le contrôle de la jambe, attraper le haut du corps et rouler pour arriver dans son dos."],
+	["crucifix_entry", "Prise du crucifix", "tortue_dessus", "crucifix", "t_trans", 3, ["sys_dos"],
+	 "Il est en tortue, un bras écarté : piéger ce bras avec tes jambes, contrôler l'autre, puis rouler sur le côté."],
+
 	// SIDE CONTROL (DESSOUS)
 	["shrimp_guard", "Shrimp → garde", "side_dessous", "demi_dessous", "t_escape", 2, ["sys_fond"],
 	 "**Frames** contre son cou et sa hanche, **shrimp** pour créer l'espace, rentrer un genou : demi-garde, puis garde complète."],
@@ -390,8 +419,7 @@ window.ROLLDEX_DEFAULT = {
 	title: "JJB no-gi",
 	attributes: attributes.map((a, i) => ({
 		id: a.id, name: a.name, scope: a.scope, position: i,
-		values: a.values.map(([id, title, hue, description, sat]) =>
-			({ id, title, hue, sat: sat ?? 70, description }))
+		values: a.values.map(([id, title, color, description]) => ({ id, title, color, description }))
 	})),
 	nodes: nodes.map(([id, title, fam, [gx, gy], sys, description]) => ({
 		id, title, description, video: "",
@@ -400,7 +428,7 @@ window.ROLLDEX_DEFAULT = {
 	})),
 	edges: edges.map(([id, title, source, target, type, difficulty, extra, description]) => ({
 		id, title, source, target: target || source, description, video: "",
-		difficulty, attrs: [type, ...extra]
+		difficulty, attrs: [type, ...extra, "o_rolldex"]
 	})),
 	definitions: definitions.map(([word, synonyms, definition]) => ({ word, synonyms, definition }))
 };
