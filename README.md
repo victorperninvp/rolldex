@@ -119,7 +119,7 @@ rolldex.example.org {
   soumission sont masquées par défaut, « Affichage » les remet).
 - **Disposition « Domination »** : de gauche à droite, de « tu subis » (dos pris) à « tu domines » (contrôle
   du dos), avec un couloir pour le debout, le sol et les jambes ; une flèche vers la droite est un progrès.
-- **Animations 3D** : 31 positions et 34 transitions animées d'après GrappleMap (glisser pour tourner,
+- **Animations 3D** : 31 positions et 36 transitions animées d'après GrappleMap (glisser pour tourner,
   lecture/pause), « toi » en orange ; « 3D » les signale dans les listes. Liens vers les vidéos de
   référence que GrappleMap cite (YouTube).
 - **Soumissions en compétition** : pour chaque soumission, le nombre de victoires à l'UFC depuis 1994, son
