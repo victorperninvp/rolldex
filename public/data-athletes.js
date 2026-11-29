@@ -1,0 +1,122 @@
+/*
+  Rolldex — gameplans d'athlètes (résumés rédigés pour Rolldex à partir des sources citées).
+
+  plan : même format que les enchaînements (start + steps).
+  finishes : soumissions relevées par la source indiquée, à la date de consultation ;
+  les palmarès évoluent et ces relevés sont parfois incomplets.
+  edge : transition Rolldex correspondante quand elle existe sans ambiguïté.
+*/
+window.ROLLDEX_ATHLETES = {
+	checked: "novembre 2026",
+	list: [
+	{ id: "gordon_ryan", name: "Gordon Ryan", nick: "The King", division: "+99 kg et absolu", team: "New Wave (John Danaher)", sys: "sys_dos",
+	  tags: ["Passage en pression", "Prise de dos", "Leg locks"],
+	  gameplan: "Tout son jeu converge vers le dos. Dessus, il passe en pression (body lock, demi-garde) ou menace les jambes pour forcer une réaction, puis prend le dos et finit à l'étranglement arrière. Dessous, il s'assoit et entre en leg entanglement, avec une préférence pour la cross ashi et l'inside heel hook.",
+	  facts: ["Environ un tiers de ses victoires par soumission sont des étranglements arrière ; à l'ADCC 2019, il en a fini 5 sur 8 de cette façon.", "Environ 20 % de ses soumissions viennent d'un heel hook, inside ou outside."],
+	  plan: { start: "ouverte_dessus", steps: ["bodylock_engage", ["bodylock_demi", "bodylock_pass"], "demi_mount", "mount_back", "rnc"] },
+	  chains: ["body_lock", "echelle_dos", "slx_heel"],
+	  signature: ["bodylock_pass", "demi_mount", "side_back", "turtle_back", "rnc", "inside_heel", "outside_heel"],
+	  finishes: { source: "BJJ Heroes", total: 82, items: [["Étranglement arrière", 26, "rnc"], ["Inside heel hook", 10, "inside_heel"], ["Triangle inversé", 7, null], ["Outside heel hook", 6, "outside_heel"], ["Armbar", 5, null], ["Kneebar", 3, "kneebar"], ["Triangle", 3, "triangle"], ["Kimura", 3, null]] },
+	  sources: [["BJJ Heroes, Gordon Ryan", "https://bjjheroes.com/?p=6550"], ["FloGrappling, Why Gordon Ryan Is In A League Of His Own", "https://www.flograppling.com/articles/6606623-secret-sauce-why-gordon-ryan-is-in-a-league-of-his-own"], ["BJJEE, le jeu de leg locks de Gordon Ryan", "https://www.bjjee.com/?p=67638"]] },
+
+	{ id: "craig_jones", name: "Craig Jones", nick: "", division: "88 kg et absolu", team: "B-Team", sys: "sys_legs",
+	  tags: ["Garde ouverte", "Knee shield", "Leg locks"],
+	  gameplan: "Un jeu de garde ouverte tourné vers les jambes : demi-garde en knee shield (Z-guard) et garde papillon pour entrer en SLX, en ashi puis en saddle, où il finit au heel hook. Quand l'adversaire défend ses jambes, il remonte vers le dos : il a autant d'étranglements arrière que d'inside heel hooks.",
+	  facts: ["Plus de 80 % de ses victoires relevées sont des soumissions."],
+	  plan: { start: "demi_dessous", steps: ["demi_ks", "ks_slx", "slx_saddle", "inside_heel"] },
+	  chains: ["knee_shield", "slx_heel"],
+	  signature: ["demi_ks", "ks_slx", "slx_saddle", "inside_heel", "outside_heel", "kneebar", "rnc"],
+	  finishes: { source: "BJJ Heroes", total: 51, items: [["Inside heel hook", 14, "inside_heel"], ["Étranglement arrière", 14, "rnc"], ["Outside heel hook", 5, "outside_heel"], ["Kneebar", 3, "kneebar"], ["Triangle", 3, "triangle"], ["Clé de pied (Terra)", 2, null], ["Toe hold", 2, null]] },
+	  sources: [["BJJ Heroes, Craig Jones", "https://bjjheroes.com/?p=8346"]] },
+
+	{ id: "marcelo_garcia", name: "Marcelo Garcia", nick: "Marcelinho", division: "77 kg", team: "Alliance, puis sa propre académie", sys: "sys_dos",
+	  tags: ["Garde papillon", "Arm drag", "Guillotine"],
+	  gameplan: "Garde papillon et garde assise pour enchaîner arm drags, X-guard et single leg X : soit il remonte dans le dos, soit il renverse et passe. Dessus, il chasse le dos. Il est aussi célèbre pour ses guillotines en contre-attaque et son étranglement nord-sud, rarissime à ce niveau.",
+	  facts: ["Quatre titres ADCC en 77 kg (2003, 2005, 2007, 2011) et cinq titres mondiaux IBJJF en ceinture noire.", "Environ 55 soumissions sur 85 victoires relevées."],
+	  plan: { start: "debout", steps: ["tirage_assis", ["arm_drag_assis", "entree_x"], "rnc"] },
+	  chains: ["arm_drag", "wrestle_up"],
+	  signature: ["tirage_assis", "arm_drag_assis", "entree_x", "x_sweep", "bg_guillotine_choke_from_butterfly_guard", "ns_choke", "rnc"],
+	  finishes: { source: "BJJ Heroes, relevé cité par Let's Roll", total: 55, items: [["Étranglement arrière", 16, "rnc"], ["Étranglement nord-sud", 6, "ns_choke"]], note: "Seules ces deux finitions sont détaillées dans la source ; les guillotines sont nombreuses dans ses victoires ADCC." },
+	  sources: [["Let's Roll, Marcelo Garcia", "https://letsroll.co/blog/marcelo-garcia"], ["Wikipédia, Marcelo Garcia (grappler)", "https://en.wikipedia.org/wiki/Marcelo_Garcia_(grappler)"]] },
+
+	{ id: "garry_tonon", name: "Garry Tonon", nick: "The Lion Killer", division: "77 kg", team: "Renzo Gracie, Danaher Death Squad", sys: "sys_legs",
+	  tags: ["Scrambles", "Inside heel hook", "Soumission avant tout"],
+	  gameplan: "Une chasse permanente de la soumission, en plein scramble : imanari roll, entrées en 50/50 et en saddle pour l'inside heel hook, son arme favorite. Quand l'adversaire tourne pour sauver son genou, il le suit dans le dos.",
+	  facts: ["18 de ses 49 victoires par soumission relevées sont des inside heel hooks."],
+	  plan: { start: "debout", steps: ["imanari", "inside_heel"] },
+	  chains: ["slx_heel", "5050_backside"],
+	  signature: ["imanari", "inside_heel", "heel_5050", "outside_heel", "rnc", "guillotine"],
+	  finishes: { source: "BJJ Heroes", total: 49, items: [["Inside heel hook", 18, "inside_heel"], ["Heel hook", 8, null], ["Étranglement arrière", 6, "rnc"], ["Guillotine", 4, null], ["Kneebar", 3, "kneebar"], ["Triangle", 2, "triangle"], ["Armbar", 2, null]] },
+	  sources: [["BJJ Heroes, Garry Tonon", "https://bjjheroes.com/?p=5649"], ["Sportskeeda, Tonon et le heel hook en 50/50", "https://www.sportskeeda.com/mma/news-garry-tonon-performs-heel-hook-50-50-position-throwback-video"]] },
+
+	{ id: "lachlan_giles", name: "Lachlan Giles", nick: "", division: "77 à 82 kg", team: "Absolute MMA", sys: "sys_legs",
+	  tags: ["Garde ouverte", "Inside heel hook", "Crucifix"],
+	  gameplan: "Garde ouverte assise, arm drags, De La Riva inversée et élévations pour isoler une jambe, puis l'inside heel hook, souvent depuis le 50/50. Dessus, il casse la tortue au crucifix pour l'armbar. À l'ADCC 2019, il a soumis trois adversaires bien plus lourds au heel hook.",
+	  facts: ["Plus de la moitié de ses victoires par soumission relevées sont des inside heel hooks."],
+	  plan: { start: "ouverte_dessous", steps: ["od_slx", "slx_5050", "heel_5050"] },
+	  chains: ["5050_backside", "tortue"],
+	  signature: ["od_rdlr", "od_slx", "slx_5050", "heel_5050", "crucifix_entry", "bg_armbar_from_crucifix"],
+	  finishes: { source: "BJJ Heroes", total: 25, items: [["Inside heel hook", 13, "inside_heel"], ["Armbar au crucifix", 3, "bg_armbar_from_crucifix"], ["Armbar", 3, null]] },
+	  sources: [["BJJ Heroes, Lachlan Giles", "https://bjjheroes.com/?p=8682"], ["BJJ Fanatics, Giles 5 sur 5 au Kinektic", "https://bjjfanatics.com/blogs/news/lachlan-giles-goes-5-for-5-at-kinetic"]] },
+
+	{ id: "mikey_musumeci", name: "Mikey Musumeci", nick: "Darth Rigatoni", division: "61 kg", team: "Plusieurs écoles, aujourd'hui en UFC BJJ", sys: "sys_dos",
+	  tags: ["De La Riva", "Berimbolo", "Clé de cheville"],
+	  gameplan: "Un jeu de garde très moderne : De La Riva, berimbolo et crab ride pour remonter dans le dos, et la clé de cheville droite depuis le crochet papillon, devenue sa marque. En no-gi, il a ajouté le « Mikey lock », une variante de heel hook, et le triangle de dos.",
+	  facts: ["Soumission la plus rapide d'une finale des Mondiaux IBJJF ceinture noire : 12 secondes, en 2019, par clé de cheville.", "La clé de cheville droite est sa finition la plus fréquente sur sa carrière."],
+	  plan: { start: "ouverte_dessous", steps: ["od_dlr", ["berimbolo", "dlr_ankle"], "dos_triangle"] },
+	  chains: ["berimbolo"],
+	  signature: ["od_dlr", "berimbolo", "dlr_ankle", "straight_foot", "dos_triangle", "rnc"],
+	  finishes: { source: "Digitsu", total: null, items: [["Clé de cheville droite", 9, "straight_foot"]], note: "La source ne détaille que sa finition principale." },
+	  sources: [["MixedMartialArts.com, les techniques de Mikey Musumeci", "https://mixedmartialarts.com/news/brazilian-jiu-jitsu-techniques-that-have-made-one-championship-mikey-musumeci-so-dangerous/"], ["Digitsu, Mikey Musumeci", "https://digitsu.com/people/mikey-musumeci"], ["Sportskeeda, ses trois soumissions favorites", "https://www.sportskeeda.com/mma/mikey-musumeci-s-3-favorite-submissions"]] },
+
+	{ id: "kade_ruotolo", name: "Kade Ruotolo", nick: "", division: "77 kg", team: "Atos (André Galvão)", sys: "sys_lutte",
+	  tags: ["Scrambles", "D'Arce", "Heel hooks en transition"],
+	  gameplan: "Un rythme infernal : il force les échanges, cherche le D'Arce dès que la tête passe sous lui, attrape les heel hooks en pleine transition et passe en contrôlant les jambes. Son frère jumeau Tye et lui citent le D'Arce comme leur technique préférée.",
+	  facts: ["Plus jeune champion de l'histoire de l'ADCC (2022, 77 kg), avec quatre soumissions sur quatre combats, dont un inside heel hook en finale."],
+	  plan: { start: "debout", steps: ["snap_down", ["go_behind", "darce"], "turtle_back", "rnc"] },
+	  chains: ["front_headlock", "slx_heel"],
+	  signature: ["snap_down", "darce", "go_behind", "inside_heel", "rnc"],
+	  finishes: { source: "BJJ Heroes, relevé partiel", total: 15, items: [["Inside heel hook", 3, "inside_heel"], ["Étranglement arrière bras dedans", 2, null], ["Armbar", 2, null], ["Buggy choke", 1, null]] },
+	  sources: [["BJJ Heroes, Kade Ruotolo", "https://bjjheroes.com/?p=12005"], ["Sportskeeda, les soumissions favorites des Ruotolo", "https://www.sportskeeda.com/mma/news-one-championship-the-ruotolo-brothers-reveal-favorite-submissions-in-react-video"]] },
+
+	{ id: "tye_ruotolo", name: "Tye Ruotolo", nick: "", division: "77 kg", team: "Atos (André Galvão)", sys: "sys_lutte",
+	  tags: ["Collar ties", "D'Arce", "Ruotolo-tine"],
+	  gameplan: "La même école que son jumeau : pression de la tête, snap downs et D'Arce sous toutes ses formes, en sautant ou en plongeant. Depuis le dos, son « Ruotolo-tine », un étranglement bras dedans, mi-étranglement arrière, mi-triangle de bras.",
+	  facts: ["Il a soumis Garry Tonon au D'Arce en 97 secondes chez ONE en 2022 (soumission de l'année de l'organisation)."],
+	  plan: { start: "debout", steps: ["snap_down", ["darce", "anaconda", "guillotine"]] },
+	  chains: ["front_headlock"],
+	  signature: ["snap_down", "darce", "anaconda", "rnc", "kneebar"],
+	  finishes: { source: "Elite Sports, relevé partiel", total: 10, items: [["D'Arce", 3, "darce"], ["Kneebar", 2, "kneebar"], ["Inside heel hook", 1, "inside_heel"], ["Guillotine", 1, "guillotine"], ["Étranglement arrière bras dedans", 1, null], ["Étranglement arrière", 1, "rnc"], ["Triangle de bras", 1, null]] },
+	  sources: [["Elite Sports, Tye Ruotolo", "https://www.elitesports.com/blogs/news/tye-ruotolo-wno-middleweight-welterweight-bjj-champion"], ["ONE Championship, 5 raisons de son succès", "https://www.onefc.com/features/5-reasons-why-bjj-megastar-tye-ruotolo-has-been-untouchable-in-one-championship/"]] },
+
+	{ id: "ffion_davies", name: "Ffion Davies", nick: "", division: "−60 kg", team: "East Coast Jiu-Jitsu", sys: "sys_lutte",
+	  tags: ["Judo", "Armbar", "Jeu de dessus"],
+	  gameplan: "Ceinture noire de judo, elle projette pour finir dessus, puis chasse l'armbar avec obstination : depuis le monté, le dos ou en pleine transition. C'est sa finition favorite.",
+	  facts: ["Première championne ADCC britannique (2022).", "L'armbar est sa soumission la plus fréquente dans les relevés."],
+	  plan: { start: "clinch", steps: [["osoto", "hip_toss"], "side_mount", "mount_smount", "smount_armbar"] },
+	  chains: ["echelle_dos", "triade_fermee"],
+	  signature: ["osoto", "hip_toss", "side_mount", "mount_smount", "smount_armbar", "back_armbar"],
+	  finishes: { source: "Digitsu", total: null, items: [["Armbar", 15, "smount_armbar"]], note: "La source ne détaille que sa finition principale." },
+	  sources: [["BJJ Heroes, Ffion Davies", "https://bjjheroes.com/?p=9404"], ["Digitsu, Mesquita contre Davies", "https://digitsu.com/people/beatriz-mesquita/vs/ffion-davies"]] },
+
+	{ id: "giancarlo_bodoni", name: "Giancarlo Bodoni", nick: "", division: "88 kg", team: "New Wave (John Danaher)", sys: "sys_fond",
+	  tags: ["Passage en pression", "Lutte", "Finitions variées"],
+	  gameplan: "Un jeu de dessus méthodique : lutte, puis passage en pression jusqu'au dos, sans chercher l'explosivité. L'arsenal de finitions est large : étranglements de dos, armbars et attaques de jambes.",
+	  facts: ["Champion ADCC 2022 en 88 kg sans concéder un point.", "Son parcours : triangle armbar contre le tenant du titre, clé de pied en demi-finale, étranglement arrière en finale."],
+	  plan: { start: "ouverte_dessus", steps: ["bodylock_engage", "bodylock_pass", "side_back", "rnc"] },
+	  chains: ["body_lock", "echelle_dos"],
+	  signature: ["bodylock_engage", "bodylock_pass", "demi_knee_slice", "side_back", "rnc", "straight_foot"],
+	  finishes: { source: "ADCC 2022", total: null, items: [["Triangle armbar", 1, null], ["Clé de pied", 1, "straight_foot"], ["Étranglement arrière", 1, "rnc"]], note: "Les trois finitions de son parcours ADCC 2022, pas un palmarès complet." },
+	  sources: [["ONE Championship, ses trois armes", "https://www.onefc.com/features/grappling-excellence-3-of-giancarlo-bodonis-signature-weapons/"], ["FloGrappling, les finalistes ADCC 2022", "https://www.flograppling.com/articles/7975430-meet-your-adcc-finalists"]] },
+
+	{ id: "nicholas_meregali", name: "Nicholas Meregali", nick: "", division: "99 kg et absolu", team: "New Wave (John Danaher)", sys: "sys_fond",
+	  tags: ["Joueur de garde", "Triangle", "Dos"],
+	  gameplan: "Un joueur de garde avant tout, star du kimono (lasso, De La Riva) passé au no-gi en 2022 : garde agressive avec triangle et omoplata, puis passage et dos. Une grande part de ses soumissions sont des étranglements depuis le dos.",
+	  facts: ["Environ 72 % de ses victoires relevées par soumission, dont 24 étranglements de dos.", "Médaillé d'argent en absolu et de bronze en 99 kg à l'ADCC 2022, moins d'un an après ses débuts en no-gi."],
+	  plan: { start: "debout", steps: ["tirage_fermee", ["triangle", "omoplata", "armbar_fermee"]] },
+	  chains: ["armbar_triangle", "echelle_dos"],
+	  signature: ["tirage_fermee", "triangle", "omoplata", "side_back", "rnc"],
+	  finishes: { source: "BJJ Heroes, relevé cité par Let's Roll (kimono et no-gi)", total: 62, items: [["Étranglements depuis le dos", 24, "rnc"]], note: "La source ne détaille que les étranglements de dos." },
+	  sources: [["Let's Roll, Nicholas Meregali", "https://letsroll.co/blog/nicholas-meregali"], ["BJJ Fanatics, Nicholas Meregali", "https://bjjfanatics.com/blogs/fighters/nicholas-meregali"]] }
+	]
+};

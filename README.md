@@ -4,10 +4,16 @@ Les positions sont des cercles, les transitions des flèches : Rolldex range le 
 retenir les enchaînements. C'est une adaptation de [Rockédex](https://gitlab.crans.org/tkitwa/rockedex)
 (Thibaud Vincent, licence MIT), pensé à l'origine pour le rock.
 
-Contenu de départ : 33 positions, 102 transitions écrites pour Rolldex (dont 20 soumissions) et
-79 transitions importées de [BJJGraph](https://bjjgraph.org), avec des estimations no-gi « tentée / réussie »
-sur 134 transitions. Noms des techniques en anglais (et en français), photos de 15 positions,
-5 attributs et un lexique. C'est une base à vérifier et à compléter avec ton coach.
+Contenu de départ : 43 positions, 174 transitions écrites pour Rolldex (dont 29 soumissions et
+28 actions de l'adversaire) et 79 transitions importées de [BJJGraph](https://bjjgraph.org), avec des
+estimations no-gi « tentée / réussie » sur 134 transitions. 20 enchaînements à connaître, les gameplans de
+11 athlètes, noms des techniques en anglais (et en français), photos de 15 positions, 5 attributs et un
+lexique. C'est une base à vérifier et à compléter avec ton coach.
+
+Nouveau en 0.6 : vues **Enchaînements** (lignes de métro), **Athlètes** (gameplans et finitions favorites)
+et **Matrice** (d'une position à n'importe quelle autre), nouvelles positions (garde ouverte, De La Riva,
+DLR inversée, K-guard, knee shield, S-mount, kesa gatame, 50/50 arrière, front headlock et single leg subis),
+actions de l'adversaire qui relient toutes les positions entre elles, difficulté en couleur de ceinture.
 
 ---
 
@@ -137,6 +143,19 @@ rolldex.example.org {
 - **Mon graphe / À ajouter** et **Mes étiquettes** (À apprendre, À utiliser plus souvent, Appris) :
   gardés dans ton navigateur.
 
+### Enchaînements, athlètes, matrice
+
+- **Enchaînements** : 20 lignes de jeu dessinées comme des lignes de métro (station = position,
+  segment = technique, « ou » = variante depuis la même station). « Voir sur la carte » trace la ligne.
+- **Athlètes** : Gordon Ryan, Craig Jones, Marcelo Garcia, Garry Tonon, Lachlan Giles, Mikey Musumeci,
+  Kade et Tye Ruotolo, Ffion Davies, Giancarlo Bodoni, Nicholas Meregali : gameplan résumé, plan type
+  (traçable sur la carte), finitions favorites chiffrées quand une source les détaille, techniques
+  signature, sources. Pas de photos d'athlètes : des monogrammes.
+- **Matrice** : nombre minimal de techniques entre chaque paire de positions. Les « actions de
+  l'adversaire » (passages, sweeps, prises de dos subis ; masquées sur la carte par défaut, option
+  « Affichage → Actions de l'adversaire ») rendent le graphe fortement connexe : chaque position mène à
+  toutes les autres, en 6 étapes au plus. Clic sur une case : l'enchaînement est tracé sur la carte.
+
 ## Modifier le contenu
 
 En mode édition : **+ Position**, **+ Transition**, **Attributs** (catégories et étiquettes colorées),
@@ -187,6 +206,10 @@ portée `node` donne la couleur et les zones des positions ; le premier de port�
   [UFC Stats](http://ufcstats.com/) et rassemblés par
   [scrape_ufc_stats](https://github.com/Greco1899/scrape_ufc_stats) ; Rolldex n'en garde que les comptes de
   victoires par soumission.
+- **Athlètes** (`public/data-athletes.js`) et **enchaînements** (`public/data-chains.js`) : rédigés pour
+  Rolldex. Les chiffres de finitions viennent de [BJJ Heroes](https://www.bjjheroes.com) (fiches athlètes),
+  de Digitsu, d'Elite Sports et de la presse spécialisée (FloGrappling, ONE Championship, BJJEE…), cités sur
+  chaque fiche avec leur date de consultation (novembre 2026) ; certains relevés sont partiels.
 - Étudiés mais non intégrés : [ADCC Historical Dataset](https://www.kaggle.com/datasets/bjagrelli/adcc-historical-dataset)
   (Kaggle, compte nécessaire, données reprises de BJJ Heroes) ; [GrappleMap](https://github.com/Eelis/GrappleMap) (ses 601 positions
   intermédiaires sont trop fines pour la carte elle-même : seules les animations sont reprises).
@@ -202,11 +225,13 @@ public/            le site (à ouvrir ou à héberger tel quel)
   data-photos.js   quelle photo pour quelle position (licence CC BY-NC-SA 4.0)
   data-grapplemap.js  poses et mouvements 3D (domaine public, d'après GrappleMap)
   data-ufc.js      victoires par soumission à l'UFC (comptes agrégés)
+  data-chains.js   enchaînements à connaître
+  data-athletes.js gameplans d'athlètes (résumés et chiffres sourcés)
   gm.js            lecteur 3D (Canvas 2D, licence MIT comme le reste du code)
   img/positions/   les photos (CC BY-NC-SA 4.0, voir LICENSE.txt du dossier)
   vendor/          Cytoscape.js 3.34.2, cytoscape-fcose 2.2.0 (+ cose-base, layout-base),
                    cytoscape-cola 2.5.1 (+ WebCola 3.4.0) — licences MIT
-  fonts/           IBM Plex Sans et IBM Plex Sans Condensed (SIL Open Font License)
+  fonts/           IBM Plex Sans, IBM Plex Sans Condensed et Archivo (SIL Open Font License)
 server.js          serveur Node sans dépendance (graphe partagé, connexion admin, sauvegardes)
 config.example.json, Dockerfile, package.json
 ```
@@ -228,7 +253,8 @@ les liens, export / import JSON.
 
 Rolldex (code et `public/data.js`) : MIT (voir `LICENSE`). Cytoscape.js, cytoscape-fcose, cose-base,
 layout-base, cytoscape-cola, WebCola : MIT (fichiers `public/vendor/*-LICENSE.txt`).
-Polices IBM Plex : SIL Open Font License 1.1 (`public/fonts/OFL.txt`).
+Polices IBM Plex et Archivo : SIL Open Font License 1.1 (`public/fonts/OFL.txt`, `public/fonts/OFL-Archivo.txt`).
+`public/data-chains.js` et `public/data-athletes.js` : MIT comme le reste ; les chiffres cités restent ceux de leurs sources.
 
 `public/data-bjjgraph.js` est un travail dérivé de BJJGraph, distribué sous
 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) :

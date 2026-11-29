@@ -116,26 +116,42 @@ function cleanUser(u) {
 // ÉTAT
 // ============================================================
 let DATA = fillEnglish(sanitize(LS.get(K_GRAPH) || withExtra(window.ROLLDEX_DEFAULT)));
+// Graphe enregistré avec une version plus ancienne : on ajoute les nouveautés sans rien retirer
+const K_REV = "rolldex.rev", DATA_REV = 6;
+(function upgradeSaved() {
+	if (LS.get(K_GRAPH) && (LS.get(K_REV) || 0) < DATA_REV) {
+		const def = defaultData(), have = new Set([...DATA.nodes, ...DATA.edges].map(x => x.id));
+		def.attributes.forEach(a => { const m = DATA.attributes.find(x => x.id === a.id); if (m) a.values.forEach(v => { if (!m.values.some(w => w.id === v.id)) m.values.push(v); }); });
+		def.nodes.forEach(n => { if (!have.has(n.id)) DATA.nodes.push(n); });
+		const nodeIds = new Set(DATA.nodes.map(n => n.id));
+		def.edges.forEach(e => { if (!have.has(e.id) && nodeIds.has(e.source) && nodeIds.has(e.target)) DATA.edges.push(e); });
+		DATA = sanitize(DATA);
+		LS.set(K_GRAPH, DATA);
+	}
+	LS.set(K_REV, DATA_REV);
+})();
 let USER = cleanUser(LS.get(K_USER));
 const uiSaved = LS.get(K_UI) || {};
+const VIEWS = ["graph", "chains", "athletes", "matrix", "list"], PAGES = ["chains", "athletes", "matrix"];
 const UI = {
-	view: uiSaved.view || (SMALL.matches ? "list" : "graph"),
+	view: VIEWS.includes(uiSaved.view) ? uiSaved.view : (SMALL.matches ? "list" : "graph"),
 	mode: ["full", "mine", "todo"].includes(uiSaved.mode) ? uiSaved.mode : "full",
 	colorBy: uiSaved.colorBy || "type",
 	layout: ["domination", "carte", "fixe", "flux", "physique"].includes(uiSaved.layout) ? uiSaved.layout : "carte",
 	fluxRoot: idOk(uiSaved.fluxRoot) ? uiSaved.fluxRoot : "debout",
 	zones: uiSaved.zones !== false, loops: uiSaved.loops === true, sizeByDeg: uiSaved.sizeByDeg !== false,
 	lang: uiSaved.lang === "fr" ? "fr" : "en", bundle: uiSaved.bundle !== false, openBundle: null,
+	opp: uiSaved.opp === true, trace: null, athlete: null, chainLevel: 0, matrixOpp: true,
 	editing: false, layoutEditing: false, hist: [], histIdx: -1, current: null, hover: null
 };
 const F = { type: "edge", text: "", scope: "both", sources: [], targets: [], diffs: [], include: new Set(), exclude: new Set() };
-const PATH = { open: false, from: null, to: null, by: "steps", result: null };
+const PATH = { open: false, from: null, to: null, by: "steps", opp: true, result: null };
 const STORE = { mode: "pending", canEdit: false, admin: false, editable: true, rev: 0,
 	sharedRef: null, userRef: null, lastJSON: "", writing: false, pending: false, uWriting: false, uPending: false, pendingRemote: null };
 let cy = null;
 let IDX = {};
 
-function saveUI() { LS.set(K_UI, { view: UI.view, mode: UI.mode, colorBy: UI.colorBy, layout: UI.layout, fluxRoot: UI.fluxRoot, zones: UI.zones, loops: UI.loops, sizeByDeg: UI.sizeByDeg, lang: UI.lang, bundle: UI.bundle }); }
+function saveUI() { LS.set(K_UI, { view: UI.view, mode: UI.mode, colorBy: UI.colorBy, layout: UI.layout, fluxRoot: UI.fluxRoot, zones: UI.zones, loops: UI.loops, sizeByDeg: UI.sizeByDeg, lang: UI.lang, bundle: UI.bundle, opp: UI.opp }); }
 // Nom affiché : anglais (vocabulaire des tapis) ou français ; l'autre sert de sous-titre
 const nm = x => x ? (UI.lang === "en" && x.en ? x.en : x.title) : "";
 const altName = x => { if (!x) return ""; const o = UI.lang === "en" ? x.title : x.en; return o && o !== nm(x) ? o : ""; };
@@ -178,7 +194,7 @@ function isDark() {
 function hueToHex(h, s = 70) { const l = .5, a = s / 100 * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); }; return `#${f(0)}${f(8)}${f(4)}`; }
 // Palette catégorielle validée (clair → sombre) ; les couleurs libres gardent la même teinte dans les deux thèmes
 const PAL_DARK = { "#257de0": "#338ced", "#f47230": "#e76624", "#00b894": "#00a888", "#f2a600": "#d28e05", "#ee7fac": "#e24d8b",
-	"#008a17": "#0aac23", "#6a4ce2": "#9887ef", "#ec4647": "#eb6263", "#8a929b": "#7d8590" };
+	"#008a17": "#0aac23", "#6a4ce2": "#9887ef", "#ec4647": "#eb6263", "#8a929b": "#7d8590", "#a07a5a": "#b68e6c" };
 const DIFF_LIGHT = ["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96"], DIFF_DARK = ["#1757ac", "#257de0", "#519ced", "#84b9f3", "#b6d5f8"];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const rgbHex = c => "#" + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
@@ -222,7 +238,12 @@ function edgeColorValue(e) {
 function nodeColorValue(n) { const a = IDX.famAttr; return a ? a.values.find(v => n.attrs.includes(v.id)) || null : null; }
 function famOrder(n) { const v = n && nodeColorValue(n); return v ? IDX.famAttr.values.indexOf(v) : 99; }
 const typeOf = e => IDX.typeAttr ? IDX.typeAttr.values.find(v => e.attrs.includes(v.id)) || null : null;
-const stars = d => d ? `<span class="stars" aria-label="Difficulté ${d} sur 5">${"★".repeat(d)}<span class="off">${"★".repeat(5 - d)}</span></span>` : "";
+// Difficulté = couleur de ceinture (blanche → noire)
+const BELTS = ["blanche", "bleue", "violette", "marron", "noire"];
+const stars = d => d ? `<span class="belt b${d}" role="img" aria-label="Difficulté ${d} sur 5" title="Difficulté ${d} sur 5 : niveau ceinture ${BELTS[d - 1]}"></span>` : "";
+const isOpp = e => e.attrs.includes("t_opp");
+// Transitions de la carte : les actions de l'adversaire n'y figurent que sur demande
+const mapEdges = () => displayedEdges().filter(e => UI.opp || !isOpp(e));
 
 // ============================================================
 // GRAPHE : contenu, dispositions
@@ -260,7 +281,7 @@ function degreeMap(edges) {
 // Disposition enregistrée (carte). Sur téléphone, l'écran est haut et la carte large : on la resserre
 // en largeur et on l'étire en hauteur ; l'ordre gauche/droite et haut/bas ne change pas.
 // Qui est dessus ? Sert au dessin des cercles (moitié pleine) et à l'échelle de domination.
-const ROLE_TOP = new Set(["hq", "bodylock", "kob", "ns", "truck", "crucifix", "fhl"]), ROLE_BOTTOM = new Set(["papillon", "slx", "x", "deep_half"]);
+const ROLE_TOP = new Set(["hq", "bodylock", "kob", "ns", "truck", "crucifix", "fhl", "smount", "kesa"]), ROLE_BOTTOM = new Set(["papillon", "slx", "x", "deep_half", "dlr", "rdlr", "kguard", "knee_shield"]);
 function roleOf(n) {
 	if (/_dessus$/.test(n.id) || ROLE_TOP.has(n.id)) return "top";
 	if (/_dessous$/.test(n.id) || ROLE_BOTTOM.has(n.id)) return "bottom";
@@ -273,7 +294,8 @@ function roleOf(n) {
 const DOM = { dos_dessous: -3, monte_dessous: -2.6, side_dessous: -2.2, tortue_dessous: -1.8, jambe_piegee: -1.2, demi_dessous: -1.1, deep_half: -1.15,
 	fermee_dessous: -.75, papillon: -.5, x: -.55, slx: -.6, dogfight: -.25, debout: 0, clinch: .25, single: .55, "5050": 0, ashi: .8, outside: .95, saddle: 1.3,
 	fermee_dessus: .75, ouverte_dessus: .55, hq: .95, bodylock: 1.05, demi_dessus: 1.15, fhl: 1.5, tortue_dessus: 1.8, side_dessus: 2.2, kob: 2.35, ns: 2.3,
-	truck: 2.5, crucifix: 2.6, monte_dessus: 2.6, dos_dessus: 3 };
+	truck: 2.5, crucifix: 2.6, monte_dessus: 2.6, dos_dessus: 3,
+	ouverte_dessous: -.7, dlr: -.6, rdlr: -.65, kguard: -.45, knee_shield: -.9, smount: 2.75, kesa: 2.25, backside_5050: 1.1, fhl_dessous: -1.5, single_dessous: -.55 };
 const FAM_DOM = { f_bad: -2.2, f_guard: -.7, f_stand: 0, f_legs: .6, f_pass: .9, f_dom: 2.3 };
 function domScore(n) {
 	if (n.id in DOM) return DOM[n.id];
@@ -420,7 +442,7 @@ function fluxLayout(nodes, edges, rootId) {
 
 function elementData() {
 	const M = metrics(), T = theme();
-	const edges = displayedEdges(), nodes = displayedNodes(edges);
+	const edges = mapEdges(), nodes = displayedNodes(edges);
 	const deg = degreeMap(edges), maxDeg = Math.max(1, ...deg.values());
 	const mode = activeLayout();
 	let pos, labels = [], back = new Set(), unreach = new Set();
@@ -446,14 +468,33 @@ function elementData() {
 	labels.forEach(l => els.push({ group: "nodes", data: { id: l.id, label: l.label }, position: l.position, classes: "lvl", selectable: false, grabbable: false }));
 	edges.forEach(e => {
 		if (!UI.loops && e.source === e.target) return;
-		const v = edgeColorValue(e);
-		const att = e.stats && e.stats.attempt !== null ? e.stats.attempt : null;
-		const w = att === null ? M.edge : M.edge * .8 + Math.min(att, 30) / 30 * M.edge * 1.5;
-		const cls = [back.has(e.id) ? "back" : "", unreach.has(e.source) ? "unreach" : "", e.attrs.includes("o_bjjgraph") ? "ext" : ""].join(" ").trim();
-		els.push({ group: "edges", data: { id: e.id, source: e.source, target: e.target, label: nm(e), color: v ? valColors(v).line : T.soft, w }, classes: cls });
+		els.push(edgeElement(e, M, T, back, unreach));
 	});
 	buildBundles(els, M, T);
 	return els;
+}
+function edgeElement(e, M = metrics(), T = theme(), back = new Set(), unreach = new Set()) {
+	const v = edgeColorValue(e);
+	const att = e.stats && e.stats.attempt !== null ? e.stats.attempt : null;
+	const w = att === null ? M.edge : M.edge * .8 + Math.min(att, 30) / 30 * M.edge * 1.5;
+	const cls = [back.has(e.id) ? "back" : "", unreach.has(e.source) ? "unreach" : "", e.attrs.includes("o_bjjgraph") ? "ext" : "", isOpp(e) ? "opp" : ""].join(" ").trim();
+	return { group: "edges", data: { id: e.id, source: e.source, target: e.target, label: nm(e), color: v ? valColors(v).line : T.soft, w }, classes: cls };
+}
+// Transitions absentes de la carte (boucles masquées, actions de l'adversaire) ajoutées le temps d'un tracé
+function syncTempEdges() {
+	if (!cy) return;
+	const need = new Set();
+	if (PATH.open && PATH.result && PATH.result.edges) PATH.result.edges.forEach(id => need.add(id));
+	if (UI.trace) UI.trace.edges.forEach(id => need.add(id));
+	cy.edges(".tmp").forEach(e => { if (!need.has(e.id())) e.remove(); });
+	const add = [];
+	need.forEach(id => {
+		if (cy.$id(id).length) return;
+		const e = IDX.edge.get(id);
+		if (!e || !cy.$id(e.source).length || !cy.$id(e.target).length) return;
+		const el = edgeElement(e); el.classes = (el.classes + " tmp").trim(); add.push(el);
+	});
+	if (add.length) { cy.add(add); spreadLoops(); }
 }
 // Dessin d'un cercle : moitié haute pleine = tu es dessus, moitié basse = dessous ; pastille = soumissions possibles
 const ART = new Map();
@@ -528,12 +569,13 @@ function buildStyle() {
 		{ selector: "edge", style: {
 			width: "data(w)", "line-color": "data(color)", "target-arrow-color": "data(color)", "target-arrow-shape": "triangle",
 			"arrow-scale": .8, "curve-style": "bezier", "control-point-step-size": 22,
-			"target-distance-from-node": 2, "source-distance-from-node": 1, opacity: dark ? .62 : .55,
+			"target-distance-from-node": 2, "source-distance-from-node": 1, opacity: dark ? .44 : .36,
 			label: "data(label)", color: T.ink, "font-family": font, "font-size": M.edgeLabel, "font-weight": 500,
 			"text-wrap": "wrap", "text-max-width": M.wrap, "text-background-color": T.surface, "text-background-opacity": .94,
 			"text-background-padding": 2, "text-background-shape": "roundrectangle", "text-events": "yes", "overlay-opacity": 0, "min-zoomed-font-size": 24 } },
 		{ selector: "edge:loop", style: { "curve-style": "bezier", "control-point-step-size": 30, "loop-sweep": "-32deg", "text-rotation": "none" } },
 		{ selector: "edge.back", style: { opacity: .22, "line-style": "dashed", "line-dash-pattern": [5, 4] } },
+		{ selector: "edge.opp", style: { "line-style": "dashed", "line-dash-pattern": [2, 4], "line-cap": "round", "target-arrow-shape": "vee" } },
 		{ selector: "edge.member", style: { display: "none" } },
 		{ selector: "edge.member.solo, edge.member.show", style: { display: "element" } },
 		{ selector: "edge.bundle", style: { "curve-style": "straight", "line-cap": "round", opacity: dark ? .6 : .52, "text-rotation": "autorotate" } },
@@ -775,6 +817,7 @@ function fit({ animate = false } = {}) {
 function applyFocus() {
 	if (!cy) return;
 	cy.batch(() => {
+		syncTempEdges();
 		cy.elements().removeClass("dim out in focus onpath show covered");
 		let keep = null;
 		const hov = UI.hover ? cy.$id(UI.hover) : null;
@@ -782,6 +825,7 @@ function applyFocus() {
 		if (hov && hov.length && hov.isNode()) expand(hov.connectedEdges(".member").map(e => e.id()));
 		else if (UI.openBundle && BUNDLES.has(UI.openBundle)) expand(BUNDLES.get(UI.openBundle));
 		else if (PATH.open && PATH.result) expand(PATH.result.edges);
+		else if (UI.trace) expand(UI.trace.edges);
 		else if (UI.current) { const el = cy.$id(UI.current); if (el.length) expand(el.isNode() ? el.connectedEdges(".member").map(e => e.id()) : [el.id()]); }
 		if (hov && hov.length) keep = markNeighborhood(hov);
 		else if (UI.openBundle && BUNDLES.has(UI.openBundle)) {
@@ -793,6 +837,10 @@ function applyFocus() {
 			keep = cy.collection();
 			PATH.result.nodes.forEach(id => { keep = keep.union(cy.$id(id)); });
 			PATH.result.edges.forEach(id => { keep = keep.union(cy.$id(id)); });
+			keep.addClass("onpath");
+		} else if (UI.trace) {
+			keep = cy.collection();
+			UI.trace.nodes.concat(UI.trace.edges).forEach(id => { keep = keep.union(cy.$id(id)); });
 			keep.addClass("onpath");
 		} else if (UI.current) {
 			const el = cy.$id(UI.current);
@@ -838,7 +886,7 @@ function entityMatches(x, type) {
 }
 // Ce qui est montré : même règle pour la carte, la liste et l'enchaînement
 function visibility() {
-	const edges = displayedEdges(), nodes = displayedNodes(edges);
+	const edges = mapEdges(), nodes = displayedNodes(edges);
 	const mEdges = new Set(edges.filter(e => entityMatches(e, "edge")).map(e => e.id));
 	const mNodes = new Set(nodes.filter(n => entityMatches(n, "node")).map(n => n.id));
 	const shownE = new Set(), shownN = new Set(), faded = new Set();
@@ -873,7 +921,7 @@ function applyFilters() {
 	const n = filterCount(), b = $("#filter-badge");
 	b.textContent = n; b.classList.toggle("hidden", !n);
 	const ne = vis.shownE.size, nn = [...vis.shownN].filter(id => !vis.faded.has(id)).length;
-	$("#filter-summary").textContent = F.type === "node" ? `${vis.mNodes.size} position${vis.mNodes.size > 1 ? "s" : ""}` : `${ne} transition${ne > 1 ? "s" : ""} · ${nn} position${nn > 1 ? "s" : ""}`;
+	$("#filter-summary").textContent = F.type === "node" ? `${vis.mNodes.size} position${vis.mNodes.size > 1 ? "s" : ""}` : `${ne} transition${ne > 1 ? "s" : ""}, ${nn} position${nn > 1 ? "s" : ""}`;
 	syncFilterUI();
 	if (PATH.open) computePath({ refit: false });
 }
@@ -894,7 +942,7 @@ function syncEmpty(vis) {
 	box.classList.toggle("hidden", !html);
 }
 function renderFilterPanel() {
-	$("#fdiff").innerHTML = [1, 2, 3, 4, 5].map(d => `<button type="button" class="chip" data-diff="${d}"><span class="stars">${"★".repeat(d)}</span></button>`).join("") + `<button type="button" class="chip" data-diff="none">Non notée</button>`;
+	$("#fdiff").innerHTML = [1, 2, 3, 4, 5].map(d => `<button type="button" class="chip" data-diff="${d}">${stars(d)}<span>${BELTS[d - 1]}</span></button>`).join("") + `<button type="button" class="chip" data-diff="none">Non notée</button>`;
 	$("#fattrs").innerHTML = IDX.attrs.map(a => `<div class="attr-group"><h5>${esc(a.name)} <small>· ${a.scope === "node" ? "positions" : a.scope === "edge" ? "transitions" : "les deux"}</small></h5><div class="chips">${a.values.map(v => `<button type="button" class="chip" data-val="${esc(v.id)}" title="${esc(v.description)}"><span class="sw" style="--sw:${valColors(v).line}"></span>${esc(v.title)}</button>`).join("")}</div></div>`).join("");
 	syncFilterUI();
 }
@@ -985,9 +1033,12 @@ function computePath({ refit = true } = {}) {
 	PATH.result = null;
 	if (from && to) {
 		const vis = visibility(), adj = new Map();
-		vis.edges.forEach(e => { if (vis.shownE.has(e.id) && e.source !== e.target) push(adj, e.source, e); });
+		vis.edges.forEach(e => { if (vis.shownE.has(e.id) && e.source !== e.target && (PATH.opp || !isOpp(e))) push(adj, e.source, e); });
+		if (PATH.opp && !UI.opp) displayedEdges().forEach(e => { if (isOpp(e) && e.source !== e.target) push(adj, e.source, e); });
 		const ok = e => { const r = e.stats && e.stats.success; return r === null || r === undefined ? .4 : Math.min(.95, Math.max(.05, r / 100)); };
-		const w = e => PATH.by === "easy" ? (e.difficulty || 3) + .01 : PATH.by === "likely" ? -Math.log(ok(e)) + .001 : 1 + (e.difficulty || 3) * .001;
+		// à longueur égale, on préfère tes propres actions à celles de l'adversaire
+		const w0 = e => PATH.by === "easy" ? (e.difficulty || 3) + .01 : PATH.by === "likely" ? -Math.log(ok(e)) + .001 : 1 + (e.difficulty || 3) * .001;
+		const w = e => isOpp(e) ? w0(e) * (PATH.by === "steps" ? 1 : 2) + .01 : w0(e);
 		const dist = new Map([[from, 0]]), prev = new Map(), done = new Set(), q = [from];
 		while (q.length) {
 			q.sort((a, b) => dist.get(a) - dist.get(b));
@@ -1020,13 +1071,13 @@ function renderPath() {
 	const box = $("#path-result"), r = PATH.result;
 	if (!PATH.from || !PATH.to) { box.innerHTML = `<p class="path-msg">Choisis une position de départ et une position visée.</p>`; return; }
 	if (r.same) { box.innerHTML = `<p class="path-msg">Tu y es déjà.</p>`; return; }
-	if (r.none) { box.innerHTML = `<p class="path-msg">Aucun enchaînement avec les transitions affichées. Essaie « Graphe complet » ou retire des filtres.</p>`; return; }
+	if (r.none) { box.innerHTML = `<p class="path-msg">Aucun enchaînement avec les transitions affichées. ${PATH.opp ? "Essaie « Graphe complet » ou retire des filtres." : "Coche « Compter ce que fait l'adversaire » : sans lui, les positions subies sont hors d'atteinte."}</p>`; return; }
 	const edges = r.edges.map(id => IDX.edge.get(id));
 	const total = edges.reduce((s, e) => s + (e.difficulty || 0), 0), unrated = edges.some(e => !e.difficulty);
 	box.innerHTML = `<ol class="steps"><li class="start">${posLink(IDX.node.get(PATH.from))}</li>${edges.map(e => {
 		const cv = edgeColorValue(e);
-		return `<li><button type="button" class="move" data-open="${esc(e.id)}"><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(nm(e))}</span><span class="to">→ ${esc(nm(IDX.node.get(e.target)))}</span></button></li>`;
-	}).join("")}</ol><p class="path-msg">${edges.length} étape${edges.length > 1 ? "s" : ""} · ${total ? `difficulté cumulée ${total}${unrated ? " (certaines non notées)" : ""}` : "difficulté non notée"}${pathOdds(edges)}</p>`;
+		return `<li class="${isOpp(e) ? "opp" : ""}"><button type="button" class="move" data-open="${esc(e.id)}"><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(nm(e))}${isOpp(e) ? `<small>son action</small>` : ""}</span><span class="to">→ ${esc(nm(IDX.node.get(e.target)))}</span></button></li>`;
+	}).join("")}</ol><p class="path-msg">${edges.length} étape${edges.length > 1 ? "s" : ""}, ${total ? `difficulté cumulée ${total}${unrated ? " (certaines non notées)" : ""}` : "difficulté non notée"}${pathOdds(edges)}.</p>`;
 }
 
 // ============================================================
@@ -1037,7 +1088,7 @@ function pathOdds(edges) {
 	const rated = edges.filter(e => e.stats && e.stats.success !== null && e.stats.success !== undefined);
 	if (!rated.length) return "";
 	const p = edges.reduce((acc, e) => acc * (e.stats && e.stats.success != null ? e.stats.success / 100 : .4), 1);
-	return ` · réussite estimée ${p >= .1 ? Math.round(p * 100) : (p * 100).toFixed(1)} %${rated.length < edges.length ? " (en partie supposée)" : ""}`;
+	return `, réussite estimée ${p >= .1 ? Math.round(p * 100) : (p * 100).toFixed(1)} %${rated.length < edges.length ? " (en partie supposée)" : ""}`;
 }
 function renderDisplayMenu() {
 	const root = nm(IDX.node.get(UI.fluxRoot)) || "Debout";
@@ -1056,6 +1107,7 @@ function renderDisplayMenu() {
 		check("zones", "Regrouper par famille", UI.zones, UI.layout === "flux" || UI.layout === "physique") +
 		check("bundle", "Réunir les transitions parallèles", UI.bundle, UI.layout === "flux") +
 		check("loops", "Soumissions (boucles)", UI.loops) +
+		check("opp", "Actions de l'adversaire", UI.opp) +
 		check("sizeByDeg", "Taille selon le nombre de liens", UI.sizeByDeg) +
 		`<h4>Aide</h4><label><input type="checkbox" style="visibility:hidden" disabled><button type="button" class="linkish" data-act="help">Lire la carte, crédits</button></label>`;
 }
@@ -1064,19 +1116,21 @@ function renderLegend() {
 	const box = $("#legend");
 	let html = "";
 	const fam = IDX.famAttr;
-	if (fam) html += `<div class="legend"><h4>Positions · ${esc(fam.name)}</h4>${fam.values.map(v => { const c = valColors(v); return `<button type="button" data-val="${esc(v.id)}" class="${F.include.has(v.id) ? "on" : ""}"><span class="sw" style="--sw:${c.fill};--sw-b:${c.stroke}"></span>${esc(v.title)}</button>`; }).join("")}</div>`;
+	if (fam) html += `<div class="legend"><h4>Positions, par ${esc(fam.name.toLowerCase())}</h4>${fam.values.map(v => { const c = valColors(v); return `<button type="button" data-val="${esc(v.id)}" class="${F.include.has(v.id) ? "on" : ""}"><span class="sw" style="--sw:${c.fill};--sw-b:${c.stroke}"></span>${esc(v.title)}</button>`; }).join("")}</div>`;
+	let more = "";
 	if (UI.colorBy !== "none") {
 		let vals = [];
 		if (UI.colorBy === "difficulty") vals = [1, 2, 3, 4, 5].map(diffValue);
 		else { const a = UI.colorBy === "learn" ? LEARN : DATA.attributes.find(x => x.id === UI.colorBy); if (a) vals = a.values; }
 		const name = colorOptions().find(o => o.id === UI.colorBy)?.name || "";
-		html += `<div class="legend"><h4>Transitions · ${esc(name)}</h4>${vals.map(v => v.d
-			? `<button type="button" data-diff="${v.d}" class="${F.diffs.includes(String(v.d)) ? "on" : ""}"><span class="sw line" style="--sw:${valColors(v).line}"></span><span class="stars">${v.title}</span></button>`
+		more += `<div class="legend"><h4>Transitions, par ${esc(name.toLowerCase())}</h4>${vals.map(v => v.d
+			? `<button type="button" data-diff="${v.d}" class="${F.diffs.includes(String(v.d)) ? "on" : ""}"><span class="sw line" style="--sw:${valColors(v).line}"></span>${stars(v.d)}<span>ceinture ${BELTS[v.d - 1]}</span></button>`
 			: `<button type="button" data-val="${esc(v.id)}" class="${F.include.has(v.id) ? "on" : ""}"><span class="sw line" style="--sw:${valColors(v).line}"></span>${esc(v.title)}</button>`).join("")}</div>`;
 	}
-	html += `<div class="legend"><div class="key"><span class="sw line" style="--sw:var(--ink-soft)"></span>sortie (action depuis la position)</div><div class="key"><span class="sw dash"></span>${activeLayout() === "flux" ? "retour en arrière / entrée" : "entrée (au survol)"}</div><div class="key"><span class="sw thick"></span>épaisseur : souvent tentée</div></div>` +
-		`<div class="legend"><div class="key"><span class="role-key top"></span>moitié haute pleine : tu es dessus</div><div class="key"><span class="role-key bottom"></span>moitié basse : tu es dessous</div><div class="key"><span class="role-key sub">2</span>soumissions possibles${UI.loops ? "" : " (boucles masquées)"}</div></div>`;
-	box.innerHTML = html;
+	more += `<div class="legend"><div class="key"><span class="sw line" style="--sw:var(--ink-soft)"></span>sortie (action depuis la position)</div><div class="key"><span class="sw dash"></span>${activeLayout() === "flux" ? "retour en arrière / entrée" : "entrée (au survol)"}</div><div class="key"><span class="sw thick"></span>épaisseur : souvent tentée</div></div>` +
+		`<div class="legend"><div class="key"><span class="role-key top"></span>moitié haute pleine : tu es dessus</div><div class="key"><span class="role-key bottom"></span>moitié basse : tu es dessous</div><div class="key"><span class="role-key sub">2</span>soumissions possibles${UI.loops ? "" : " (boucles masquées)"}</div>${UI.opp ? `<div class="key"><span class="sw dot"></span>pointillés fins : action de l'adversaire</div>` : ""}</div>`;
+	box.innerHTML = html + `<details class="legend-more"${UI.legendMore ? " open" : ""}><summary>Flèches et cercles</summary>${more}</details>`;
+	box.querySelector(".legend-more").addEventListener("toggle", ev => { UI.legendMore = ev.target.open; });
 }
 
 // ============================================================
@@ -1093,7 +1147,7 @@ function renderList(vis) {
 		vis.nodes.filter(n => vis.shownN.has(n.id)).sort(byFam).forEach(n => { const v = nodeColorValue(n); const k = v ? v.id : "_"; if (!groups.has(k)) groups.set(k, { v, items: [] }); groups.get(k).items.push(n); });
 		for (const { v, items } of groups.values()) {
 			html += `<section class="lgroup"><h3>${swatch(v, true)}${v ? esc(v.title) : "Sans famille"} <small>${items.length}</small></h3><div class="lrows">` +
-				items.map(n => { const o = (IDX.out.get(n.id) || []).length, i = (IDX.inc.get(n.id) || []).length; return `<button type="button" class="lrow ${vis.faded.has(n.id) ? "faded" : ""}" data-open="${esc(n.id)}">${swatch(v)}<span><span class="t">${esc(nm(n))}</span></span><span class="meta">${o} sortie${o > 1 ? "s" : ""} · ${i} entrée${i > 1 ? "s" : ""}</span></button>`; }).join("") + `</div></section>`;
+				items.map(n => { const o = (IDX.out.get(n.id) || []).length, i = (IDX.inc.get(n.id) || []).length; return `<button type="button" class="lrow ${vis.faded.has(n.id) ? "faded" : ""}" data-open="${esc(n.id)}">${swatch(v)}<span><span class="t">${esc(nm(n))}</span></span><span class="meta">${o} sortie${o > 1 ? "s" : ""}, ${i} entrée${i > 1 ? "s" : ""}</span></button>`; }).join("") + `</div></section>`;
 		}
 	} else {
 		const groups = new Map();
@@ -1306,7 +1360,7 @@ function renderDetails() {
 		h += `<h4>Mes étiquettes</h4><div class="chips mylabels">${LEARN.values.map(v => `<button type="button" class="chip" data-label="${v.id}" aria-pressed="${mine.includes(v.id)}" style="${pillStyle(v)}"><span class="sw" style="--sw:${valColors(v).line}"></span>${esc(v.title)}</button>`).join("")}</div>`;
 	}
 	const vals = x.attrs.map(v => IDX.val.get(v)).filter(Boolean).sort((a, b) => a.attr.position - b.attr.position || a.order - b.order);
-	h += `<h4>Attributs ${edge ? "de la transition" : "de la position"}</h4><div class="pills">${vals.map(m => `<span class="pill" style="${pillStyle(m.value)}" title="${esc(m.attr.name)}">${esc(m.value.title)}</span>`).join("")}${edge && x.difficulty ? stars(x.difficulty) : ""}${vals.length ? `<button type="button" class="linkish" data-act="filter-attrs">Filtrer par ces attributs →</button>` : `<span class="hint" style="margin:0">Aucun attribut.</span>`}</div>`;
+	h += `<h4>Attributs ${edge ? "de la transition" : "de la position"}</h4><div class="pills">${vals.map(m => `<span class="pill" style="${pillStyle(m.value)}" title="${esc(m.attr.name)}">${esc(m.value.title)}</span>`).join("")}${edge && x.difficulty ? stars(x.difficulty) : ""}${vals.length ? `<button type="button" class="linkish" data-act="filter-attrs">Filtrer par ces attributs</button>` : `<span class="hint" style="margin:0">Aucun attribut.</span>`}</div>`;
 	h += `<h4>Description</h4><div class="rich" id="d-rich">${richHTML(x.description) || `<p class="hint">Pas encore de description.</p>`}</div>`;
 	if (x.video) h += `<p><a href="${esc(x.video)}" target="_blank" rel="noopener noreferrer">Voir la vidéo ↗</a></p>`;
 	if (edge && x.stats) h += statsHTML(x.stats);
@@ -1320,11 +1374,15 @@ function renderDetails() {
 			const tags = (gmOf(e.id, true) ? `<span class="mtag" title="Animation 3D">3D</span>` : "");
 			return `<button type="button" class="move" data-open="${esc(e.id)}"${dim}><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(nm(e))}${tags}</span><span class="to">${e.source === e.target ? (t ? esc(nm(t)) : "") : (dir === "out" ? "→ " : "← ") + esc(nm(other))}</span></button>`;
 		};
-		const subs = outs.filter(e => e.source === e.target), moves = outs.filter(e => e.source !== e.target);
-		if (moves.length) h += `<h4>Depuis cette position · ${moves.length}</h4><div class="moves">${moves.map(e => row(e, "out")).join("")}</div>`;
-		if (subs.length) h += `<h4>Soumissions · ${subs.length}</h4><div class="moves">${subs.map(e => row(e, "out")).join("")}</div>`;
-		if (ins.length) h += `<h4>Pour y arriver · ${ins.length}</h4><div class="moves">${ins.map(e => row(e, "in")).join("")}</div>`;
+		const subs = outs.filter(e => e.source === e.target), moves = outs.filter(e => e.source !== e.target && !isOpp(e)), his = outs.filter(e => isOpp(e));
+		const insMine = ins.filter(e => !isOpp(e)), insHis = ins.filter(e => isOpp(e));
+		if (moves.length) h += `<h4>Depuis cette position <small>${moves.length}</small></h4><div class="moves">${moves.map(e => row(e, "out")).join("")}</div>`;
+		if (subs.length) h += `<h4>Soumissions <small>${subs.length}</small></h4><div class="moves">${subs.map(e => row(e, "out")).join("")}</div>`;
+		if (his.length) h += `<h4>Ce qu'il peut te faire <small>${his.length}</small></h4><div class="moves">${his.map(e => row(e, "out")).join("")}</div>`;
+		if (insMine.length) h += `<h4>Pour y arriver <small>${insMine.length}</small></h4><div class="moves">${insMine.map(e => row(e, "in")).join("")}</div>`;
+		if (insHis.length) h += `<h4>Comment on la subit <small>${insHis.length}</small></h4><div class="moves">${insHis.map(e => row(e, "in")).join("")}</div>`;
 	}
+	h += crossLinksHTML(id, edge);
 	if (vals.length) h += `<h4>Détail des attributs</h4>${vals.map(m => `<div class="vcard" style="--vc:${valColors(m.value).stroke}"><b>${esc(m.value.title)}</b><small>${esc(m.attr.name)}</small>${m.value.description ? `<div>${esc(m.value.description)}</div>` : ""}</div>`).join("")}`;
 	const body = $("#d-body");
 	const keepScroll = renderDetails.keep === id ? body.scrollTop : 0;
@@ -1361,6 +1419,7 @@ function toggleMine(id) {
 	if (i >= 0) USER.mine.splice(i, 1); else USER.mine.push(id);
 	saveUser();
 	if (UI.mode !== "full") renderGraph({ keepView: true }); else applyFilters();
+	if (PAGES.includes(UI.view)) renderPage();
 	renderDetails();
 	toast(i >= 0 ? "Retirée de ton graphe." : "Ajoutée à ton graphe.");
 }
@@ -1377,14 +1436,18 @@ function setMode(mode) {
 	UI.mode = mode; saveUI();
 	$$("#mode-switch button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
 	renderGraph();
+	if (PAGES.includes(UI.view)) renderPage();
 }
 function setView(view) {
+	if (!VIEWS.includes(view)) view = "graph";
 	UI.view = view; saveUI();
-	document.body.classList.toggle("view-graph", view === "graph");
-	document.body.classList.toggle("view-list", view === "list");
+	VIEWS.forEach(v => document.body.classList.toggle("view-" + v, v === view));
+	document.body.classList.toggle("view-page", PAGES.includes(view));
 	$$("#view-switch button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
 	$("#fit").title = view === "list" ? "Remonter en haut de la liste" : "Voir tout le graphe";
+	hideTip();
 	if (view === "list") applyFilters();
+	else if (PAGES.includes(view)) { renderPage(); $("#page-view").scrollTop = 0; }
 	else if (cy) { cy.resize(); fit(); }
 }
 function setLayout(layout) {
@@ -1789,16 +1852,17 @@ function bind() {
 	makePicker($("#ep-target"), { multi: true, get: () => F.targets, set: v => { F.targets = v; filtersChanged(); } });
 	pkFrom = makePicker($("#pk-from"), { multi: false, get: () => PATH.from, set: v => { PATH.from = v; computePath(); } });
 	pkTo = makePicker($("#pk-to"), { multi: false, get: () => PATH.to, set: v => { PATH.to = v; computePath(); } });
-	$("#path-btn").addEventListener("click", () => openPath(!PATH.open));
+	$("#path-btn").addEventListener("click", () => { if (!PATH.open && UI.view !== "graph" && UI.view !== "list") setView("graph"); openPath(!PATH.open); });
 	$("#path-close").addEventListener("click", () => openPath(false));
 	$("#path-edit").addEventListener("click", () => { $("#path-panel").classList.remove("compact"); });
 	$("#path-swap").addEventListener("click", () => { [PATH.from, PATH.to] = [PATH.to, PATH.from]; pkFrom.sync(); pkTo.sync(); computePath(); });
 	$("#path-by").addEventListener("change", ev => { PATH.by = ev.target.value; computePath(); });
+	$("#path-opp").addEventListener("change", ev => { PATH.opp = ev.target.checked; computePath(); });
 
 	// barre
 	$("#mode-switch").addEventListener("click", ev => { const b = ev.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
 	$("#view-switch").addEventListener("click", ev => { const b = ev.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
-	$("#fit").addEventListener("click", () => UI.view === "list" ? $("#list-view").scrollTo({ top: 0, behavior: "smooth" }) : fit({ animate: true }));
+	$("#fit").addEventListener("click", () => UI.view !== "graph" && UI.view !== "list" ? setView("graph") : UI.view === "list" ? $("#list-view").scrollTo({ top: 0, behavior: "smooth" }) : fit({ animate: true }));
 	$("#help-btn").addEventListener("click", () => $("#dlg-help").showModal());
 	$("#edit-toggle").addEventListener("click", () => {
 		if (UI.editing) return setEditing(false);
@@ -1819,7 +1883,7 @@ function bind() {
 		if (t.name === "colorby") { UI.colorBy = t.value; saveUI(); recolor(); if (UI.view === "list") applyFilters(); if (PATH.open) renderPath(); }
 		else if (t.name === "layout") setLayout(t.value);
 		else if (t.name === "lang") { UI.lang = t.value === "fr" ? "fr" : "en"; saveUI(); relabel(); }
-		else if (["zones", "loops", "sizeByDeg", "bundle"].includes(t.name)) { UI[t.name] = t.checked; saveUI(); renderGraph({ keepView: true }); }
+		else if (["zones", "loops", "sizeByDeg", "bundle", "opp"].includes(t.name)) { UI[t.name] = t.checked; saveUI(); renderGraph({ keepView: true }); if (t.name === "opp" && UI.view === "list") applyFilters(); }
 	});
 	$("#legend-toggle").addEventListener("click", () => { const l = $("#legend"), on = !l.classList.contains("show"); l.classList.toggle("show", on); $("#legend-toggle").setAttribute("aria-expanded", on); });
 	$("#legend").addEventListener("click", ev => {
@@ -1852,9 +1916,25 @@ function bind() {
 		else if (act === "attrs") openAttrs();
 		else if (act === "layout") startLayout();
 		else if (act === "logout") logout();
+		else if (act === "trace-chain") { const c = CHAINS.find(x => x.id === a.dataset.chain); if (c) showTrace(c.title, c); }
+		else if (act === "trace-athlete") { const x = ATHLETES.find(y => y.id === a.dataset.athlete); if (x) showTrace("Plan type de " + x.name, x.plan); }
+		else if (act === "go-chain") { if (UI.current && SMALL.matches) closeDetails(); goChain(a.dataset.chain); }
+		else if (act === "go-athlete") { if (UI.current && SMALL.matches) closeDetails(); goAthlete(a.dataset.athlete); }
+		else if (act === "close-trace") closeTrace();
 		else if (act === "data") { $("#export-txt").value = JSON.stringify(DATA, null, 1); $("#import-txt").value = ""; $("#dlg-data").showModal(); }
 	});
 	$("#d-body").addEventListener("click", ev => { const l = ev.target.closest("[data-label]"); if (l) toggleLabel(UI.current, l.dataset.label); });
+	const page = $("#page-view");
+	page.addEventListener("click", ev => {
+		const l = ev.target.closest("[data-level]");
+		if (l) { UI.chainLevel = +l.dataset.level; renderChains(); return; }
+		const td = ev.target.closest(".matrix td[data-r]");
+		if (td) matrixOpen(td);
+	});
+	page.addEventListener("change", ev => { if (ev.target.id === "mx-opp") { UI.matrixOpp = ev.target.checked; renderMatrix(); } });
+	page.addEventListener("mouseover", ev => { if (!$(".matrix", page)) return; const td = ev.target.closest(".matrix td[data-r]"); if (td !== matrixHover.last) { matrixHover.last = td; matrixHover(td); } });
+	page.addEventListener("mouseleave", () => { matrixHover.last = null; matrixHover(null); });
+	page.addEventListener("scroll", () => { if (matrixHover.last) { matrixHover.last = null; matrixHover(null); } }, { passive: true });
 	$("#d-body").addEventListener("click", ev => {
 		const m = ev.target.closest("[data-media]");
 		if (m && UI.current) { MEDIA[isEdge(UI.current) ? "edge" : "node"] = m.dataset.media === "3d" ? "3d" : "photo"; renderDetails.keep = UI.current; renderDetails(); return; }
@@ -1934,10 +2014,11 @@ function bind() {
 		else if ($("#filters").classList.contains("open")) openFilters(false);
 		else if (UI.current) closeDetails();
 		else if (PATH.open) openPath(false);
+		else if (UI.trace) closeTrace();
 	});
 
 	// thème, taille
-	const onTheme = () => { recolor(); renderFilterPanel(); if (UI.current) renderDetails(); applyFilters(); };
+	const onTheme = () => { recolor(); renderFilterPanel(); if (UI.current) renderDetails(); applyFilters(); if (PAGES.includes(UI.view)) renderPage(); };
 	new MutationObserver(onTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 	matchMedia("(prefers-color-scheme: dark)").addEventListener("change", onTheme);
 	SMALL.addEventListener("change", () => { openFilters(false); renderGraph(); });
@@ -1946,6 +2027,218 @@ function bind() {
 	// la souris quitte la carte pour un panneau posé dessus : Cytoscape ne le voit pas
 	$("#graph").addEventListener("mouseleave", () => { if (cy) cy.elements(".hover").removeClass("hover"); if (UI.hover) { UI.hover = null; applyFocus(); } });
 	if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => cy && cy.style(buildStyle()));
+}
+
+// ============================================================
+// ENCHAÎNEMENTS À CONNAÎTRE, ATHLÈTES, MATRICE
+// ============================================================
+const CHAINS = window.ROLLDEX_CHAINS || [];
+const ATHLETES = (window.ROLLDEX_ATHLETES && window.ROLLDEX_ATHLETES.list) || [];
+const LEVELS = [null, { t: "Fondamental", p: "Fondamentaux", belt: 2 }, { t: "Intermédiaire", p: "Intermédiaires", belt: 3 }, { t: "Avancé", p: "Avancés", belt: 4 }];
+const sysValue = id => { const a = DATA.attributes.find(x => x.id === "systeme"); return a ? a.values.find(v => v.id === id) || null : null; };
+const sysColor = id => { const v = sysValue(id); return v ? valColors(v).line : theme().soft; };
+const initials = name => name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
+
+// Une ligne de jeu : stations (positions) et segments (technique principale + variantes depuis la même station)
+function walkPlan(plan) {
+	if (!plan || !IDX.node.has(plan.start)) return null;
+	const stations = [plan.start], segs = [];
+	let cur = plan.start;
+	for (const step of plan.steps) {
+		const raw = step && typeof step === "object" && !Array.isArray(step) ? step.e : step;
+		const ids = [].concat(raw).filter(id => IDX.edge.has(id) && IDX.edge.get(id).source === cur);
+		if (!ids.length) break;
+		const main = IDX.edge.get(ids[0]);
+		segs.push({ main, alts: ids.slice(1).map(id => IDX.edge.get(id)), note: (step && step.note) || "" });
+		if (main.source === main.target) { stations.push(null); break; }
+		cur = main.target; stations.push(cur);
+	}
+	return { stations, segs };
+}
+function metroHTML(plan, color) {
+	const w = walkPlan(plan);
+	if (!w) return "";
+	const mine = new Set(USER.mine);
+	const tech = (e, cls) => `<button type="button" class="tech ${cls}${e.source === e.target ? " sub" : ""}${mine.has(e.id) ? " mine" : ""}" data-open="${esc(e.id)}"${e.source !== e.target && cls === "alt" ? ` title="vers ${esc(nm(IDX.node.get(e.target)))}"` : ""}>${esc(nm(e))}</button>`;
+	let h = `<ol class="metro" style="--line:${color}">`;
+	w.stations.forEach((st, i) => {
+		h += st === null ? `<li class="st end"><span class="stn">Soumission</span></li>` : `<li class="st"><button type="button" class="stn" data-open="${esc(st)}">${esc(nm(IDX.node.get(st)))}</button></li>`;
+		const sg = w.segs[i];
+		if (sg) h += `<li class="hop">${tech(sg.main, "main")}${sg.note ? `<span class="note">${esc(sg.note)}</span>` : ""}${sg.alts.length ? `<span class="alts"><span>ou</span>${sg.alts.map(e => tech(e, "alt")).join("")}</span>` : ""}</li>`;
+	});
+	return h + `</ol>`;
+}
+function planTrace(plan) {
+	const w = walkPlan(plan);
+	if (!w) return null;
+	const nodes = new Set(w.stations.filter(Boolean)), edges = [];
+	w.segs.forEach(sg => [sg.main, ...sg.alts].forEach(e => { edges.push(e.id); nodes.add(e.source); nodes.add(e.target); }));
+	return { nodes: [...nodes], edges };
+}
+function showTrace(label, plan) {
+	const t = planTrace(plan);
+	if (!t) return;
+	if (PATH.open) openPath(false);
+	if (UI.current) closeDetails();
+	UI.trace = { label, ...t };
+	$("#trace-label").textContent = label;
+	$("#trace-bar").classList.remove("hidden");
+	if (UI.view !== "graph") setView("graph");
+	applyFocus();
+	if (cy) { let c = cy.collection(); t.nodes.concat(t.edges).forEach(id => { c = c.union(cy.$id(id)); }); if (c.length) setTimeout(() => fitTo(c), 60); }
+}
+function closeTrace() { UI.trace = null; $("#trace-bar").classList.add("hidden"); applyFocus(); }
+
+function chainHTML(c) {
+	const L = LEVELS[c.level] || LEVELS[1], sv = sysValue(c.sys), col = sysColor(c.sys);
+	const users = ATHLETES.filter(a => a.chains.includes(c.id));
+	return `<article class="chain" id="chain-${esc(c.id)}" style="--line:${col}">
+		<div class="chain-meta">${stars(L.belt)}<span>${L.t}</span>${sv && c.sys !== "sys_fond" ? `<span class="sys">${esc(sv.title)}</span>` : ""}</div>
+		<h2>${esc(c.title)}</h2><p class="idea">${esc(c.idea)}</p>
+		${metroHTML(c, col)}
+		<div class="chain-foot"><button type="button" class="btn small" data-act="trace-chain" data-chain="${esc(c.id)}"><svg class="i"><use href="#i-graph"/></svg>Voir sur la carte</button>${users.length ? `<span class="users">Dans le jeu de ${users.map(a => `<button type="button" class="linkish" data-act="go-athlete" data-athlete="${esc(a.id)}">${esc(a.name)}</button>`).join(", ")}</span>` : ""}</div>
+	</article>`;
+}
+function renderChains() {
+	const lv = UI.chainLevel, list = CHAINS.filter(c => !lv || c.level === lv);
+	const chip = (v, t, n) => `<button type="button" class="chip" data-level="${v}" aria-pressed="${lv === v}">${t}<small>${n}</small></button>`;
+	$("#page-view").innerHTML = `<div class="page chains-page">
+		<header class="page-head"><h1>Enchaînements à connaître</h1>
+		<p class="lede">Les lignes de jeu qui reviennent sans cesse, de la garde fermée aux leg locks. Chaque station est une position, chaque segment une technique ; les variantes partent de la même station, selon la réaction de l'adversaire.</p>
+		<div class="chips" role="group" aria-label="Niveau">${chip(0, "Tous", CHAINS.length)}${[1, 2, 3].map(l => chip(l, LEVELS[l].p, CHAINS.filter(c => c.level === l).length)).join("")}</div></header>
+		<div class="chain-grid">${list.map(chainHTML).join("")}</div></div>`;
+}
+
+function athleteHTML(a) {
+	const col = sysColor(a.sys), fin = a.finishes || { items: [] };
+	const max = Math.max(1, ...fin.items.map(i => i[1]));
+	const bars = fin.items.map(([label, n, eid]) => {
+		const share = fin.total ? Math.round(n / fin.total * 100) : null;
+		const lab = eid && IDX.edge.has(eid) ? `<button type="button" class="linkish" data-open="${esc(eid)}">${esc(label)}</button>` : `<span>${esc(label)}</span>`;
+		return `<li>${lab}<span class="bar" aria-hidden="true"><span style="width:${(n / max * 100).toFixed(1)}%"></span></span><span class="v">${n}${share !== null ? `<small>${share} %</small>` : ""}</span></li>`;
+	}).join("");
+	const sig = a.signature.filter(id => IDX.edge.has(id)).map(id => `<button type="button" class="chip" data-open="${esc(id)}">${esc(nm(IDX.edge.get(id)))}</button>`).join("");
+	const chains = a.chains.map(id => CHAINS.find(c => c.id === id)).filter(Boolean);
+	return `<div class="ath-head" style="--line:${col}"><span class="mono big" aria-hidden="true">${initials(a.name)}</span><div>
+			<h2>${esc(a.name)}</h2>${a.nick ? `<p class="nick">${esc(a.nick)}</p>` : ""}
+			<p class="ath-sub"><span>${esc(a.division)}</span><span>${esc(a.team)}</span></p>
+			<div class="tags">${a.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div></div></div>
+		<div class="ath-grid">
+			<div class="ath-main"><h3>Gameplan</h3><p class="gp">${esc(a.gameplan)}</p>
+				${a.facts && a.facts.length ? `<ul class="facts">${a.facts.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+				<h3>Plan type</h3>${metroHTML(a.plan, col)}
+				<button type="button" class="btn small" data-act="trace-athlete" data-athlete="${esc(a.id)}"><svg class="i"><use href="#i-graph"/></svg>Voir son plan sur la carte</button></div>
+			<div class="ath-side">${fin.items.length ? `<h3>Finitions favorites</h3><ol class="fin" style="--line:${col}">${bars}</ol><p class="hint">Source : ${esc(fin.source)}${fin.total ? `, sur ${fin.total} victoires par soumission` : ""}.${fin.note ? " " + esc(fin.note) : ""}</p>` : ""}
+				<h3>Techniques signature</h3><div class="chips">${sig}</div>
+				${chains.length ? `<h3>Enchaînements liés</h3><div class="chips">${chains.map(c => `<button type="button" class="chip" data-act="go-chain" data-chain="${esc(c.id)}">${esc(c.title)}</button>`).join("")}</div>` : ""}
+				<h3>Sources</h3><ul class="srcs">${a.sources.map(([t, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></li>`).join("")}</ul></div>
+		</div>`;
+}
+function renderAthletes() {
+	if (!ATHLETES.length) { $("#page-view").innerHTML = ""; return; }
+	const cur = ATHLETES.find(a => a.id === UI.athlete) || ATHLETES[0];
+	UI.athlete = cur.id;
+	$("#page-view").innerHTML = `<div class="page athletes-page">
+		<header class="page-head"><h1>Gameplans d'athlètes</h1>
+		<p class="lede">Comment jouent les meilleurs en no-gi : leur plan type tracé sur la carte, leurs finitions favorites et les techniques qui reviennent. Chiffres relevés en ${esc(window.ROLLDEX_ATHLETES.checked || "")} ; les palmarès évoluent et certains relevés sont partiels.</p></header>
+		<div class="roster-wrap"><nav class="roster" aria-label="Athlètes">${ATHLETES.map(a => `<button type="button" class="ath" data-act="go-athlete" data-athlete="${esc(a.id)}" aria-current="${a.id === cur.id}" style="--line:${sysColor(a.sys)}"><span class="mono" aria-hidden="true">${initials(a.name)}</span><span><b>${esc(a.name)}</b><small>${esc(a.tags.join(", "))}</small></span></button>`).join("")}</nav>
+		<section class="ath-detail" aria-label="${esc(cur.name)}">${athleteHTML(cur)}</section></div></div>`;
+}
+
+// Matrice : nombre d'étapes minimal d'une position à une autre (parcours en largeur)
+function matrixData(withOpp) {
+	const edges = displayedEdges().filter(e => e.source !== e.target && (withOpp || !isOpp(e)));
+	const used = new Set(); edges.forEach(e => { used.add(e.source); used.add(e.target); });
+	const nodes = DATA.nodes.filter(n => used.has(n.id)).sort((a, b) => famOrder(a) - famOrder(b) || domScore(b) - domScore(a) || collator.compare(nm(a), nm(b)));
+	const adj = new Map();
+	edges.forEach(e => push(adj, e.source, e));
+	adj.forEach(l => l.sort((a, b) => isOpp(a) - isOpp(b)));
+	const D = new Map(), P = new Map();
+	nodes.forEach(s => {
+		const dist = new Map([[s.id, 0]]), prev = new Map(), q = [s.id];
+		for (let i = 0; i < q.length; i++) for (const e of adj.get(q[i]) || []) if (!dist.has(e.target)) { dist.set(e.target, dist.get(q[i]) + 1); prev.set(e.target, e); q.push(e.target); }
+		D.set(s.id, dist); P.set(s.id, prev);
+	});
+	return { nodes, D, P };
+}
+function matrixPath(M, from, to) {
+	const prev = M.P.get(from), out = [];
+	if (!prev) return out;
+	for (let cur = to; cur !== from; ) { const e = prev.get(cur); if (!e) return []; out.unshift(e); cur = e.source; }
+	return out;
+}
+let MX = null;
+function renderMatrix() {
+	const M = MX = matrixData(UI.matrixOpp), ns = M.nodes, N = ns.length;
+	let max = 1, sum = 0, pairs = 0, reach = 0;
+	const ecc = new Map();
+	ns.forEach(a => { let m = 0; ns.forEach(b => { if (a === b) return; pairs++; const d = M.D.get(a.id).get(b.id); if (d !== undefined) { reach++; sum += d; max = Math.max(max, d); m = Math.max(m, d); } else m = Infinity; }); ecc.set(a.id, m); });
+	const T = theme(), dark = isDark(), base = dark ? "#9cc8f6" : "#0f4a96";
+	const tOf = d => (d - 1) / Math.max(1, max - 1) * .86;
+	const bg = d => mix(base, T.surface, tOf(d)), fg = d => tOf(d) < .42 ? (dark ? "#0e1114" : "#ffffff") : T.ink;
+	const all = reach === pairs, avg = reach ? (sum / reach).toFixed(1).replace(".", ",") : "0";
+	const hubs = all ? ns.slice().sort((a, b) => ecc.get(a.id) - ecc.get(b.id) || collator.compare(nm(a), nm(b))).slice(0, 3) : [];
+	const summary = all
+		? `Chaque position mène à chacune des ${N - 1} autres, en <b>${max} étapes au plus</b> et ${avg} en moyenne. Les meilleurs carrefours : ${hubs.map(n => `<button type="button" class="linkish" data-open="${esc(n.id)}">${esc(nm(n))}</button> (tout est à ${ecc.get(n.id)} étapes au plus)`).join(", ")}.`
+		: `Avec tes seules actions, ${Math.round(reach / pairs * 100)} % des enchaînements entre deux positions existent. Les positions subies (dessous, dos pris…) ne s'atteignent que si l'adversaire agit : coche la case pour l'inclure.`;
+	const sw = n => { const v = nodeColorValue(n), c = v ? valColors(v) : null; return `<span class="sw" style="--sw:${c ? c.fill : "transparent"};--sw-b:${c ? c.stroke : "var(--ink-soft)"}"></span>`; };
+	const cell = (a, b, i, j) => {
+		if (a === b) return `<td class="self"></td>`;
+		const d = M.D.get(a.id).get(b.id);
+		return d === undefined ? `<td class="none" data-r="${i}" data-c="${j}" aria-label="aucun enchaînement"></td>` : `<td data-r="${i}" data-c="${j}" style="--c:${bg(d)};--k:${fg(d)}">${d}</td>`;
+	};
+	const ramp = Array.from({ length: max }, (_, k) => k + 1).map(d => `<span style="--c:${bg(d)};--k:${fg(d)}">${d}</span>`).join("");
+	$("#page-view").innerHTML = `<div class="page matrix-page">
+		<header class="page-head"><h1>Matrice des enchaînements</h1>
+		<p class="lede">Pour chaque paire de positions, le nombre minimal de techniques pour aller de la ligne à la colonne. Survole une case pour lire l'enchaînement, clique pour le tracer sur la carte.</p>
+		<div class="mx-controls"><label class="check"><input type="checkbox" id="mx-opp" ${UI.matrixOpp ? "checked" : ""}>Compter ce que fait l'adversaire<small>passages, sweeps et prises de dos subis</small></label>
+		<div class="mx-ramp" aria-label="Nombre d'étapes"><span class="k">étapes</span>${ramp}<span class="none-key">aucun</span></div></div>
+		<p class="mx-sum">${summary}</p></header>
+		<div class="mx-wrap"><table class="matrix"><thead><tr><th class="corner" scope="col"><span>de la ligne vers la colonne</span></th>${ns.map((n, j) => `<th scope="col" data-c="${j}"><span>${esc(nm(n))}</span></th>`).join("")}</tr></thead>
+		<tbody>${ns.map((a, i) => `<tr><th scope="row" data-r="${i}">${sw(a)}<span>${esc(nm(a))}</span></th>${ns.map((b, j) => cell(a, b, i, j)).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+}
+function matrixHover(td) {
+	const box = $("#page-view");
+	box.querySelectorAll(".hl").forEach(x => x.classList.remove("hl"));
+	if (!td || !MX) { hideTip(); return; }
+	const i = +td.dataset.r, j = +td.dataset.c, a = MX.nodes[i], b = MX.nodes[j];
+	box.querySelectorAll(`th[data-r="${i}"], th[data-c="${j}"]`).forEach(x => x.classList.add("hl"));
+	const p = matrixPath(MX, a.id, b.id);
+	showTip(`<b>${esc(nm(a))} vers ${esc(nm(b))}</b>${p.length ? `<ol class="tip-steps">${p.map(e => `<li${isOpp(e) ? ' class="opp"' : ""}>${esc(nm(e))}${isOpp(e) ? " <small>son action</small>" : ""}</li>`).join("")}</ol>` : "Aucun enchaînement avec ces transitions."}`, td);
+}
+function matrixOpen(td) {
+	if (!MX || !td || td.dataset.r === undefined) return;
+	const a = MX.nodes[+td.dataset.r], b = MX.nodes[+td.dataset.c];
+	hideTip();
+	PATH.from = a.id; PATH.to = b.id; PATH.by = "steps"; PATH.opp = UI.matrixOpp;
+	$("#path-by").value = "steps"; $("#path-opp").checked = PATH.opp;
+	setView("graph");
+	if (!PATH.open) openPath(true); else { pkFrom.sync(); pkTo.sync(); computePath(); }
+}
+function renderPage() {
+	if (UI.view === "chains") renderChains();
+	else if (UI.view === "athletes") renderAthletes();
+	else if (UI.view === "matrix") renderMatrix();
+}
+function goChain(id) {
+	UI.chainLevel = 0;
+	setView("chains");
+	const el = document.getElementById("chain-" + id);
+	if (el) { el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
+}
+function goAthlete(id) {
+	UI.athlete = id;
+	if (UI.view !== "athletes") setView("athletes"); else renderAthletes();
+	if (SMALL.matches) { const d = $(".ath-detail"); if (d) d.scrollIntoView({ block: "start" }); }
+}
+// Fiche : enchaînements et athlètes liés
+function crossLinksHTML(id, edge) {
+	const inChain = CHAINS.filter(c => { const w = walkPlan(c); return w && (edge ? w.segs.some(sg => sg.main.id === id || sg.alts.some(e => e.id === id)) : w.stations.includes(id)); });
+	const ath = edge ? ATHLETES.filter(a => a.signature.includes(id)) : [];
+	let h = "";
+	if (inChain.length) h += `<h4>Dans les enchaînements à connaître</h4><div class="chips">${inChain.map(c => `<button type="button" class="chip" data-act="go-chain" data-chain="${esc(c.id)}">${esc(c.title)}</button>`).join("")}</div>`;
+	if (ath.length) h += `<h4>Dans le jeu de</h4><div class="chips">${ath.map(a => `<button type="button" class="chip" data-act="go-athlete" data-athlete="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div>`;
+	return h;
 }
 
 // ============================================================
