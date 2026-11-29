@@ -114,6 +114,17 @@ rolldex.example.org {
 - **Noms des techniques** en anglais par défaut (Knee Cut Pass, Kimura, Single Leg X…) ou en français
   (« Affichage → Noms des techniques ») ; la fiche montre l'autre nom en sous-titre et la recherche
   trouve les deux.
+- **Cercles** : moitié haute pleine = tu es dessus, moitié basse = tu es dessous, point central = position
+  symétrique ; la pastille rouge compte les soumissions possibles depuis la position (les boucles de
+  soumission sont masquées par défaut, « Affichage » les remet).
+- **Disposition « Domination »** : de gauche à droite, de « tu subis » (dos pris) à « tu domines » (contrôle
+  du dos), avec un couloir pour le debout, le sol et les jambes ; une flèche vers la droite est un progrès.
+- **Animations 3D** : 31 positions et 34 transitions animées d'après GrappleMap (glisser pour tourner,
+  lecture/pause), « toi » en orange ; « 3D » les signale dans les listes. Liens vers les vidéos de
+  référence que GrappleMap cite (YouTube).
+- **Soumissions en compétition** : pour chaque soumission, le nombre de victoires à l'UFC depuis 1994, son
+  rang, la part des victoires par soumission, l'évolution par périodes de cinq ans et la position notée
+  par l'UFC quand elle l'est.
 - **Photos** : 15 positions ont une photo (debout, gardes fermée/ouverte/demi, 50/50, side control,
   monté, tortue, dos), avec qui tu es sur l'image ; la fiche d'une transition montre départ et arrivée.
 - **Estimations no-gi** : la fiche d'une transition affiche, quand BJJGraph la répertorie, la part des
@@ -168,8 +179,17 @@ portée `node` donne la couleur et les zones des positions ; le premier de port�
   Ljubljana ; V. Hudovernik et D. Skočaj, MMSports '22), recadrées et réduites. Sous CC BY-NC-SA 4.0.
   Le dataset ne sert que pour ces photos : ses enchaînements sont mis en scène (chaque position tenue
   ~70 s puis inversée) et ne disent pas ce qui se passe en vrai combat.
-- Étudiés mais non intégrés : [GrappleMap](https://github.com/Eelis/GrappleMap) (domaine public, mais
-  découpé en centaines de positions intermédiaires animées en 3D, trop fin pour cette carte).
+- **GrappleMap** (`public/data-grapplemap.js`, lecteur `public/gm.js`) : poses et mouvements en 3D de
+  [GrappleMap](https://github.com/Eelis/GrappleMap) (Eelis van der Weegen et contributeurs), placés dans le
+  domaine public. Chaque position ou transition Rolldex a été associée à la main à une séquence GrappleMap ;
+  le dessin est propre à Rolldex.
+- **UFC Stats** (`public/data-ufc.js`) : résultats de tous les combats UFC (1994 – novembre 2026) publiés par
+  [UFC Stats](http://ufcstats.com/) et rassemblés par
+  [scrape_ufc_stats](https://github.com/Greco1899/scrape_ufc_stats) ; Rolldex n'en garde que les comptes de
+  victoires par soumission.
+- Étudiés mais non intégrés : [ADCC Historical Dataset](https://www.kaggle.com/datasets/bjagrelli/adcc-historical-dataset)
+  (Kaggle, compte nécessaire, données reprises de BJJ Heroes) ; [GrappleMap](https://github.com/Eelis/GrappleMap) (ses 601 positions
+  intermédiaires sont trop fines pour la carte elle-même : seules les animations sont reprises).
 
 ## Organisation des fichiers
 
@@ -180,6 +200,9 @@ public/            le site (à ouvrir ou à héberger tel quel)
   data.js          les données de départ (Rolldex)
   data-bjjgraph.js transitions et estimations importées de BJJGraph (licence non commerciale)
   data-photos.js   quelle photo pour quelle position (licence CC BY-NC-SA 4.0)
+  data-grapplemap.js  poses et mouvements 3D (domaine public, d'après GrappleMap)
+  data-ufc.js      victoires par soumission à l'UFC (comptes agrégés)
+  gm.js            lecteur 3D (Canvas 2D, licence MIT comme le reste du code)
   img/positions/   les photos (CC BY-NC-SA 4.0, voir LICENSE.txt du dossier)
   vendor/          Cytoscape.js 3.34.2, cytoscape-fcose 2.2.0 (+ cose-base, layout-base),
                    cytoscape-cola 2.5.1 (+ WebCola 3.4.0) — licences MIT
