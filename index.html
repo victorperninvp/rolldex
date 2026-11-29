@@ -225,7 +225,34 @@ textarea.field{min-height:150px;resize:vertical;line-height:1.45}
 .m-track{height:6px;border-radius:3px;background:var(--surface-3);overflow:hidden}
 .m-fill{display:block;height:100%;border-radius:3px;background:var(--ink)}
 .m-v{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
-.stats .src{margin:8px 0 0;font-size:12px;color:var(--ink-soft)}
+.stats .src,.details-body .src{margin:8px 0 0;font-size:12px;color:var(--ink-soft)}
+/* médias : onglets, 3D, vidéos */
+.media-tabs{display:flex;margin:14px 0 8px}.media-tabs button{flex:1;justify-content:center}
+.media-tabs+.photo,.media-tabs+.gm{margin-top:0}
+.gm{margin:14px 0 4px}
+.gm-stage{position:relative;width:100%;aspect-ratio:3/2;border-radius:8px;background:var(--surface-2);overflow:hidden;touch-action:pan-y;cursor:grab}
+.gm-stage canvas{display:block}
+.gm figcaption{margin-top:6px;font-size:12.5px;color:var(--ink-soft);line-height:1.45}
+.gm figcaption a{color:inherit}.gm figcaption .linkish{padding:0 4px}
+.vids{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.vids a{display:flex;gap:8px;align-items:baseline;padding:6px 8px;border-radius:6px;text-decoration:none;font-size:13.5px}
+.vids a:hover{background:var(--surface-2)}
+.vids a span{color:var(--danger);font-size:11px}
+.mtag{display:inline-block;margin-left:6px;padding:0 4px;border:1px solid var(--line-strong);border-radius:4px;font:600 10px/15px var(--font);color:var(--ink-soft);vertical-align:1px}
+/* UFC */
+.ufc-head{margin:0 0 10px;font-size:13.5px;line-height:1.5}
+.ufc-head .big{font:600 22px/1 var(--display);margin-right:2px}
+.ufc-head span{color:var(--ink-soft);font-size:12.5px}
+.ufc-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;align-items:end;height:92px}
+.ub{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}
+.ub-bar{display:block;width:100%;min-height:2px;border-radius:3px 3px 0 0;background:var(--ink)}
+.ub-v{font-size:11px;font-variant-numeric:tabular-nums;color:var(--ink-soft);margin-bottom:2px}
+.ub-l{font-size:10.5px;color:var(--ink-soft);margin-top:4px;white-space:nowrap}
+/* légende : rôle dessus/dessous */
+.role-key{position:relative;width:13px;height:13px;flex:none;border-radius:50%;border:2px solid var(--ink-soft);overflow:hidden;background:var(--surface)}
+.role-key.top{background:linear-gradient(var(--ink-soft) 50%,var(--surface) 50%)}
+.role-key.bottom{background:linear-gradient(var(--surface) 50%,var(--ink-soft) 50%)}
+.role-key.sub{border:0;background:#dc3c3d;color:#fff;font:600 9px/13px var(--font);text-align:center}
 
 /* liste */
 .list-wrap{max-width:900px;margin:0 auto}
@@ -459,8 +486,8 @@ footer .grow{margin-left:auto;font-variant-numeric:tabular-nums}
 <footer>
  <span>Inspiré de <a href="https://gitlab.crans.org/tkitwa/rockedex">Rockédex</a> (licence MIT)</span>
  <span id="storage-note"></span>
- <span>Estimations no-gi : <a href="https://bjjgraph.org">BJJGraph</a> · photos : <a href="https://vicos.si/resources/jiujitsu/">ViCoS</a> (usage non commercial)</span>
- <span class="grow">Rolldex 0.4</span>
+ <span>Estimations : <a href="https://bjjgraph.org">BJJGraph</a> · photos : <a href="https://vicos.si/resources/jiujitsu/">ViCoS</a> (usage non commercial) · 3D : <a href="https://eelis.net/GrappleMap/">GrappleMap</a> · MMA : <a href="http://ufcstats.com/">UFC Stats</a></span>
+ <span class="grow">Rolldex 0.5</span>
 </footer>
 
 <div id="tip" class="hidden" role="tooltip"></div>
@@ -510,15 +537,17 @@ footer .grow{margin-left:auto;font-variant-numeric:tabular-nums}
    <li>Chaque position est vue depuis toi : « Monté (dessus) » et « Monté (dessous) » sont deux cercles différents.</li>
    <li>Chaque flèche est une action que <strong>tu</strong> fais : un sweep part d'une garde (dessous) et arrive dessus ; un échappement part d'une position subie.</li>
    <li>Une boucle sur une position = une soumission qui finit l'échange depuis là.</li>
+   <li>Un cercle à moitié plein en haut : tu es dessus ; plein en bas : tu es dessous ; un point au centre : position symétrique. La pastille rouge compte les soumissions possibles depuis la position (les boucles sont masquées par défaut, « Affichage » les remet).</li>
    <li>Les cercles sont regroupés par famille (debout, gardes, passages, contrôles, positions subies, jambes) ; plus un cercle est gros, plus il est relié.</li>
    <li>Une flèche épaisse est une action souvent tentée en no-gi (estimations BJJGraph) ; les flèches fines n'ont pas d'estimation.</li>
    <li>Quand plusieurs techniques relient les deux mêmes positions, elles forment un seul trait plus épais : survole-le pour la liste, touche-le (ou choisis une des deux positions) pour les voir une par une. « Affichage » permet de désactiver ce regroupement.</li>
+   <li>Une fiche peut montrer une photo, une animation 3D (glisse pour tourner, « Pause » pour figer), des vidéos de référence et, pour les soumissions, le nombre de victoires à l'UFC depuis 1994. Dans les listes, « 3D » signale une animation.</li>
    <li>Les noms des techniques sont en anglais par défaut (comme sur les tapis) ; « Affichage → Noms des techniques » passe en français. La recherche trouve les deux.</li>
   </ul>
   <h4>Explorer</h4>
   <ul>
    <li>Survole ou ouvre une position : ses sorties (traits pleins) et ses entrées (pointillés) ressortent, le reste s'efface.</li>
-   <li>« Affichage » change la disposition : <strong>Carte</strong> (familles rangées de la défense aux contrôles, forces équilibrées), <strong>Physique</strong> (simulation en direct : tire une position, les autres suivent), <strong>Flux</strong> (en colonnes : combien d'actions depuis une position) ou <strong>Plan enregistré</strong> (positions posées à la main par l'admin).</li>
+   <li>« Affichage » change la disposition : <strong>Domination</strong> (de gauche à droite, de « tu subis » à « tu domines », avec un couloir pour le debout, le sol et les jambes : une flèche vers la droite est un progrès, vers la gauche une fuite), <strong>Carte</strong> (familles rangées de la défense aux contrôles, forces équilibrées), <strong>Physique</strong> (simulation en direct : tire une position, les autres suivent), <strong>Flux</strong> (en colonnes : combien d'actions depuis une position) ou <strong>Plan enregistré</strong> (positions posées à la main par l'admin).</li>
    <li>En mode Carte, relâcher une position déplacée laisse ses voisines se réarranger doucement.</li>
    <li>« Enchaîner » trouve le chemin le plus court, le plus simple ou le plus sûr (en multipliant les taux de réussite estimés) d'une position à une autre, avec les transitions affichées.</li>
   </ul>
@@ -535,6 +564,7 @@ footer .grow{margin-left:auto;font-variant-numeric:tabular-nums}
   <h4>Crédits</h4>
   <p>Rolldex reprend l'idée et l'interface de <a href="https://gitlab.crans.org/tkitwa/rockedex">Rockédex</a> de Thibaud Vincent (licence MIT), pensé pour le rock. Graphe dessiné avec Cytoscape.js, dispositions fCoSE (iVis-at-Bilkent) et Cola (WebCola), polices IBM Plex (OFL). Le contenu technique est une base de départ : vérifie-le avec ton coach et le règlement de tes compétitions.</p>
   <p>Photos de positions : <a href="https://vicos.si/resources/jiujitsu/">Brazilian Jiu-Jitsu Positions Dataset</a> (ViCoS Lab, Université de Ljubljana ; V. Hudovernik et D. Skočaj, MMSports '22), images recadrées et réduites, sous licence <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> : usage non commercial, partage dans les mêmes conditions.</p>
+  <p>Animations 3D : <a href="https://eelis.net/GrappleMap/">GrappleMap</a> (Eelis van der Weegen et contributeurs, <a href="https://github.com/Eelis/GrappleMap">données dans le domaine public</a>), redessinées par Rolldex ; les liens vidéo sont ceux que GrappleMap cite. Victoires par soumission : <a href="http://ufcstats.com/">UFC Stats</a>, résultats rassemblés par <a href="https://github.com/Greco1899/scrape_ufc_stats">scrape_ufc_stats</a>, comptés par Rolldex.</p>
   <p>Les transitions marquées « BJJGraph » et les estimations « tentée / réussie » viennent de <a href="https://bjjgraph.org">BJJGraph</a> (Required Notice: Copyright 2024-2026 Diogo Seca, https://bjjgraph.org), sous <a href="https://polyformproject.org/licenses/noncommercial/1.0.0">PolyForm Noncommercial 1.0.0</a> : ces données ne peuvent pas servir à un usage commercial. Ce sont des estimations rédigées, pas des mesures.</p>
   <p id="help-storage" class="hint"></p>
  </div>
@@ -549,6 +579,9 @@ footer .grow{margin-left:auto;font-variant-numeric:tabular-nums}
 <script src="data.js"></script>
 <script src="data-bjjgraph.js"></script>
 <script src="data-photos.js"></script>
+<script src="data-grapplemap.js"></script>
+<script src="data-ufc.js"></script>
+<script src="gm.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

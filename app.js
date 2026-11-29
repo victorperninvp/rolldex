@@ -20,7 +20,7 @@ const LS = {
 	get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } },
 	set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 };
-const K_GRAPH = "rolldex.graph.v1", K_USER = "rolldex.user.v1", K_UI = "rolldex.ui.v3";
+const K_GRAPH = "rolldex.graph.v1", K_USER = "rolldex.user.v1", K_UI = "rolldex.ui.v4";
 const SMALL = matchMedia("(max-width: 820px)");
 const HOVER = matchMedia("(hover: hover) and (pointer: fine)");
 const collator = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
@@ -122,9 +122,9 @@ const UI = {
 	view: uiSaved.view || (SMALL.matches ? "list" : "graph"),
 	mode: ["full", "mine", "todo"].includes(uiSaved.mode) ? uiSaved.mode : "full",
 	colorBy: uiSaved.colorBy || "type",
-	layout: ["carte", "fixe", "flux", "physique"].includes(uiSaved.layout) ? uiSaved.layout : "carte",
+	layout: ["domination", "carte", "fixe", "flux", "physique"].includes(uiSaved.layout) ? uiSaved.layout : "carte",
 	fluxRoot: idOk(uiSaved.fluxRoot) ? uiSaved.fluxRoot : "debout",
-	zones: uiSaved.zones !== false, loops: uiSaved.loops !== false, sizeByDeg: uiSaved.sizeByDeg !== false,
+	zones: uiSaved.zones !== false, loops: uiSaved.loops === true, sizeByDeg: uiSaved.sizeByDeg !== false,
 	lang: uiSaved.lang === "fr" ? "fr" : "en", bundle: uiSaved.bundle !== false, openBundle: null,
 	editing: false, layoutEditing: false, hist: [], histIdx: -1, current: null, hover: null
 };
@@ -259,6 +259,98 @@ function degreeMap(edges) {
 
 // Disposition enregistrée (carte). Sur téléphone, l'écran est haut et la carte large : on la resserre
 // en largeur et on l'étire en hauteur ; l'ordre gauche/droite et haut/bas ne change pas.
+// Qui est dessus ? Sert au dessin des cercles (moitié pleine) et à l'échelle de domination.
+const ROLE_TOP = new Set(["hq", "bodylock", "kob", "ns", "truck", "crucifix", "fhl"]), ROLE_BOTTOM = new Set(["papillon", "slx", "x", "deep_half"]);
+function roleOf(n) {
+	if (/_dessus$/.test(n.id) || ROLE_TOP.has(n.id)) return "top";
+	if (/_dessous$/.test(n.id) || ROLE_BOTTOM.has(n.id)) return "bottom";
+	const t = (n.title || "") + " " + (n.en || "");
+	if (/\((dessus|top)\)/i.test(t)) return "top";
+	if (/\((dessous|bottom)\)/i.test(t)) return "bottom";
+	return "neutral";
+}
+// De −3 (le pire : dos pris) à +3 (le meilleur : contrôle du dos). Positions ajoutées : selon la famille.
+const DOM = { dos_dessous: -3, monte_dessous: -2.6, side_dessous: -2.2, tortue_dessous: -1.8, jambe_piegee: -1.2, demi_dessous: -1.1, deep_half: -1.15,
+	fermee_dessous: -.75, papillon: -.5, x: -.55, slx: -.6, dogfight: -.25, debout: 0, clinch: .25, single: .55, "5050": 0, ashi: .8, outside: .95, saddle: 1.3,
+	fermee_dessus: .75, ouverte_dessus: .55, hq: .95, bodylock: 1.05, demi_dessus: 1.15, fhl: 1.5, tortue_dessus: 1.8, side_dessus: 2.2, kob: 2.35, ns: 2.3,
+	truck: 2.5, crucifix: 2.6, monte_dessus: 2.6, dos_dessus: 3 };
+const FAM_DOM = { f_bad: -2.2, f_guard: -.7, f_stand: 0, f_legs: .6, f_pass: .9, f_dom: 2.3 };
+function domScore(n) {
+	if (n.id in DOM) return DOM[n.id];
+	const f = n.attrs.find(a => a in FAM_DOM);
+	const r = roleOf(n);
+	return f ? FAM_DOM[f] : r === "top" ? 1.2 : r === "bottom" ? -1.2 : 0;
+}
+// Couloirs : debout en haut, sol au milieu, jeu de jambes en bas
+function laneOf(n) { return n.attrs.includes("f_stand") ? 0 : n.attrs.includes("f_legs") ? 2 : 1; }
+function dominanceLayout(nodes, edges) {
+	const XS = 300, LANE_GAP = 70, ROW = 96, NEAR = 170;
+	const pos = new Map(), byLane = [[], [], []];
+	nodes.forEach(n => byLane[laneOf(n)].push(n));
+	const adj = new Map(nodes.map(n => [n.id, []]));
+	edges.forEach(e => { if (e.source !== e.target && adj.has(e.source) && adj.has(e.target)) { adj.get(e.source).push(e.target); adj.get(e.target).push(e.source); } });
+	// hauteur de chaque couloir : nombre de positions qui se chevauchent en x
+	const height = byLane.map(list => {
+		let k = 1;
+		list.forEach(a => { k = Math.max(k, list.filter(b => Math.abs(domScore(a) - domScore(b)) * XS < NEAR).length); });
+		return list.length ? k * ROW : 0;
+	});
+	const centers = []; let y = 0;
+	height.forEach((h, i) => { centers[i] = y + h / 2; y += h + (h ? LANE_GAP : 0); });
+	// placement vertical : rapprocher les voisins, écarter les positions de même colonne ;
+	// plusieurs départs déterministes, on garde celui qui croise le moins de flèches
+	const sorted = [...nodes].sort((a, b) => a.id < b.id ? -1 : 1);
+	const pairs = [], seen = new Set();
+	edges.forEach(e => { if (e.source === e.target || !adj.has(e.source) || !adj.has(e.target)) return; const k = [e.source, e.target].sort().join("|"); if (!seen.has(k)) { seen.add(k); pairs.push([e.source, e.target]); } });
+	function relax(mul) {
+		const P = new Map(nodes.map(n => [n.id, { x: domScore(n) * XS, y: centers[laneOf(n)] }]));
+		sorted.forEach((n, i) => { P.get(n.id).y += ((i * mul) % 11 - 5) / 10 * height[laneOf(n)] * .6; });
+		for (let it = 0; it < 220; it++) {
+			sorted.forEach(n => {
+				const p = P.get(n.id), L = laneOf(n), nb = adj.get(n.id);
+				if (nb.length) {
+					let t = 0, w = 0;
+					nb.forEach(m => { const q = P.get(m), wt = laneOf(IDX.node.get(m) || n) === L ? 1 : .35; t += q.y * wt; w += wt; });
+					p.y += (t / w - p.y) * .08;
+				}
+				p.y += (centers[L] - p.y) * .015;
+			});
+			for (let k = 0; k < 3; k++) sorted.forEach((a, i) => { for (let j = i + 1; j < sorted.length; j++) {
+				const b = sorted[j];
+				if (laneOf(a) !== laneOf(b)) continue;
+				const p = P.get(a.id), q = P.get(b.id), dx = Math.abs(p.x - q.x);
+				if (dx >= NEAR) continue;
+				const need = ROW * (1 - dx / NEAR * .45), dy = q.y - p.y;
+				if (Math.abs(dy) < need) { const push = (need - Math.abs(dy)) / 2, dir = dy === 0 ? 1 : Math.sign(dy); p.y -= dir * push; q.y += dir * push; }
+			} });
+			sorted.forEach(n => { const L = laneOf(n), p = P.get(n.id), h = height[L] / 2; p.y = Math.max(centers[L] - h, Math.min(centers[L] + h, p.y)); });
+		}
+		return P;
+	}
+	const crossings = P => {
+		const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+		let X = 0;
+		for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
+			const [a1, a2] = pairs[i], [b1, b2] = pairs[j];
+			if (a1 === b1 || a1 === b2 || a2 === b1 || a2 === b2) continue;
+			const p = P.get(a1), q = P.get(a2), r = P.get(b1), t = P.get(b2);
+			if (d(p, q, r) * d(p, q, t) < 0 && d(r, t, p) * d(r, t, q) < 0) X++;
+		}
+		return X;
+	};
+	let best = null, bestX = Infinity;
+	[37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83].forEach(mul => { const P = relax(mul), X = crossings(P); if (X < bestX) { bestX = X; best = P; } });
+	best.forEach((v, k) => pos.set(k, v));
+	// repères : couloirs à gauche, axe en haut
+	const xs = nodes.map(n => pos.get(n.id).x), x0 = Math.min(...xs) - 230, x1 = Math.max(...xs);
+	const labels = [];
+	["Debout", "Au sol", "Jambes"].forEach((t, i) => { if (byLane[i].length) labels.push({ id: "lvl:lane" + i, label: t, position: { x: x0, y: centers[i] } }); });
+	const top = -60;
+	labels.push({ id: "lvl:axis-l", label: "← tu subis", position: { x: -2.4 * XS, y: top } });
+	labels.push({ id: "lvl:axis-c", label: "égalité", position: { x: 0, y: top } });
+	labels.push({ id: "lvl:axis-r", label: "tu domines →", position: { x: 2.4 * XS, y: top } });
+	return { pos, labels, bands: centers.map((c, i) => ({ c, h: height[i] })).filter(b => b.h) };
+}
 function presetPositions(nodes) {
 	const pos = new Map();
 	const placed = nodes.filter(n => n.pos), unplaced = nodes.filter(n => !n.pos);
@@ -333,6 +425,7 @@ function elementData() {
 	const mode = activeLayout();
 	let pos, labels = [], back = new Set(), unreach = new Set();
 	if (mode === "flux") { const f = fluxLayout(nodes, edges, UI.fluxRoot); pos = f.pos; labels = f.labels; back = f.back; unreach = f.unreach; }
+	else if (mode === "domination") { const f = dominanceLayout(nodes, edges); pos = f.pos; labels = f.labels; }
 	else pos = presetPositions(nodes);
 	const els = [];
 	const zonesOn = zonesShown(mode);
@@ -345,7 +438,8 @@ function elementData() {
 		const v = nodeColorValue(n), c = v ? valColors(v) : { fill: T.surface, stroke: T.soft };
 		const k = (deg.get(n.id) || 0) / maxDeg;
 		const size = UI.sizeByDeg ? Math.round(M.node + (M.nodeMax - M.node) * Math.sqrt(k)) : Math.round((M.node + M.nodeMax) / 2);
-		const data = { id: n.id, label: nm(n), fill: c.fill, stroke: c.stroke, size };
+		const subs = edges.filter(e => e.source === n.id && e.target === n.id).length;
+		const data = { id: n.id, label: nm(n), fill: c.fill, stroke: c.stroke, size, ...nodeArt(c.stroke, roleOf(n), subs) };
 		if (zonesOn && v) data.parent = "zone:" + v.id;
 		els.push({ group: "nodes", data, position: { ...pos.get(n.id) }, classes: unreach.has(n.id) ? "ent unreach" : "ent" });
 	});
@@ -360,6 +454,20 @@ function elementData() {
 	});
 	buildBundles(els, M, T);
 	return els;
+}
+// Dessin d'un cercle : moitié haute pleine = tu es dessus, moitié basse = dessous ; pastille = soumissions possibles
+const ART = new Map();
+function svgUri(svg) { return "data:image/svg+xml;utf8," + encodeURIComponent(svg); }
+function nodeArt(color, role, subs) {
+	const dark = isDark(), key = color + role + subs + (dark ? "d" : "l");
+	if (ART.has(key)) return ART.get(key);
+	// cercle du nœud : de 0 à 100 ; la vue déborde de 20 pour laisser sortir la pastille
+	const half = role === "top" ? `<path d="M2 50A48 48 0 0 1 98 50Z" fill="${color}" fill-opacity=".9"/>` : role === "bottom" ? `<path d="M2 50A48 48 0 0 0 98 50Z" fill="${color}" fill-opacity=".9"/>` : `<circle cx="50" cy="50" r="16" fill="${color}" fill-opacity=".9"/>`;
+	const red = dark ? "#eb6263" : "#dc3c3d", ring = dark ? "#171b20" : "#ffffff";
+	const badge = subs ? `<circle cx="94" cy="6" r="21" fill="${red}" stroke="${ring}" stroke-width="5"/><text x="94" y="15" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="26" font-weight="600" fill="#fff">${subs > 9 ? "9+" : subs}</text>` : "";
+	const out = { art: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -20 140 140" width="140" height="140">${half}${badge}</svg>`) };
+	ART.set(key, out);
+	return out;
 }
 // Vue d'ensemble : les transitions entre deux mêmes positions sont réunies en un seul trait (plus épais).
 // Survoler ou choisir une position, toucher un faisceau ou afficher un chemin les détaille.
@@ -405,7 +513,9 @@ function buildStyle() {
 			label: "data(label)", color: T.ink, "font-family": cond, "font-size": M.label, "font-weight": 600,
 			"text-valign": "bottom", "text-halign": "center", "text-margin-y": 5, "text-wrap": "wrap", "text-max-width": M.labelWrap,
 			"text-outline-color": T.plane, "text-outline-width": 2.5, "text-outline-opacity": .95, "line-height": 1.15,
-			"text-events": "yes", "overlay-opacity": 0, "underlay-opacity": 0, "transition-property": "opacity", "transition-duration": "0.15s" } },
+			"text-events": "yes", "overlay-opacity": 0, "underlay-opacity": 0, "transition-property": "opacity", "transition-duration": "0.15s",
+			"background-image": "data(art)", "background-width": "140%", "background-height": "140%", "background-position-x": "50%", "background-position-y": "50%",
+			"background-clip": "none", "background-image-containment": "over", "bounds-expansion": 10, "background-image-crossorigin": "null" } },
 		{ selector: "node.zone", style: {
 			shape: "round-rectangle", "corner-radius": 14, "background-color": "data(fill)", "background-opacity": 1,
 			"border-width": 1, "border-color": "data(stroke)", "border-opacity": .8, padding: 20,
@@ -583,11 +693,13 @@ function relabel() {
 }
 // Couleurs seules (catégorie, thème, étiquette) : pas de redessin complet
 function recolor() {
+	ART.clear();
+	if (gmPlayer) gmPlayer.redraw();
 	if (!cy) return;
 	THEME = null;
-	const T = theme();
+	const T = theme(), shownE = displayedEdges();
 	cy.batch(() => {
-		realNodes().forEach(nd => { const n = IDX.node.get(nd.id()); if (!n) return; const v = nodeColorValue(n), c = v ? valColors(v) : { fill: T.surface, stroke: T.soft }; nd.data({ fill: c.fill, stroke: c.stroke }); });
+		realNodes().forEach(nd => { const n = IDX.node.get(nd.id()); if (!n) return; const v = nodeColorValue(n), c = v ? valColors(v) : { fill: T.surface, stroke: T.soft }; nd.data({ fill: c.fill, stroke: c.stroke, ...nodeArt(c.stroke, roleOf(n), shownE.filter(e => e.source === n.id && e.target === n.id).length) }); });
 		cy.nodes(".zone").forEach(z => { const m = IDX.val.get(z.id().slice(5)); if (!m) return; const c = valColors(m.value); z.data({ fill: c.zone, stroke: c.zoneLine, ink: c.zoneInk }); });
 		cy.edges().forEach(ed => { const e = IDX.edge.get(ed.id()); if (!e) return; const v = edgeColorValue(e); ed.data("color", v ? valColors(v).line : T.soft); });
 	});
@@ -934,6 +1046,7 @@ function renderDisplayMenu() {
 	$("#display-menu").innerHTML =
 		`<h4>Disposition</h4>` +
 		radio("layout", "carte", "Carte", UI.layout, `<small>zones et forces</small>`) +
+		radio("layout", "domination", "Domination", UI.layout, `<small>de « tu subis » à « tu domines »</small>`) +
 		radio("layout", "physique", "Physique", UI.layout, `<small>en direct, à manipuler</small>`) +
 		radio("layout", "flux", "Flux", UI.layout, `<small>depuis ${esc(root)}</small>`) +
 		radio("layout", "fixe", "Plan enregistré", UI.layout, `<small>positions posées à la main</small>`) +
@@ -961,7 +1074,8 @@ function renderLegend() {
 			? `<button type="button" data-diff="${v.d}" class="${F.diffs.includes(String(v.d)) ? "on" : ""}"><span class="sw line" style="--sw:${valColors(v).line}"></span><span class="stars">${v.title}</span></button>`
 			: `<button type="button" data-val="${esc(v.id)}" class="${F.include.has(v.id) ? "on" : ""}"><span class="sw line" style="--sw:${valColors(v).line}"></span>${esc(v.title)}</button>`).join("")}</div>`;
 	}
-	html += `<div class="legend"><div class="key"><span class="sw line" style="--sw:var(--ink-soft)"></span>sortie (action depuis la position)</div><div class="key"><span class="sw dash"></span>${activeLayout() === "flux" ? "retour en arrière / entrée" : "entrée (au survol)"}</div><div class="key"><span class="sw thick"></span>épaisseur : souvent tentée</div></div>`;
+	html += `<div class="legend"><div class="key"><span class="sw line" style="--sw:var(--ink-soft)"></span>sortie (action depuis la position)</div><div class="key"><span class="sw dash"></span>${activeLayout() === "flux" ? "retour en arrière / entrée" : "entrée (au survol)"}</div><div class="key"><span class="sw thick"></span>épaisseur : souvent tentée</div></div>` +
+		`<div class="legend"><div class="key"><span class="role-key top"></span>moitié haute pleine : tu es dessus</div><div class="key"><span class="role-key bottom"></span>moitié basse : tu es dessous</div><div class="key"><span class="role-key sub">2</span>soumissions possibles${UI.loops ? "" : " (boucles masquées)"}</div></div>`;
 	box.innerHTML = html;
 }
 
@@ -1071,6 +1185,7 @@ function openDetails(id, { push: pushHist = true } = {}) {
 	applyFocus();
 }
 function closeDetails() {
+	if (gmPlayer) { gmPlayer.destroy(); gmPlayer = null; }
 	$("#details").classList.add("hidden");
 	$("#details").classList.remove("expanded");
 	document.body.classList.remove("details-open");
@@ -1101,6 +1216,61 @@ function photoHTML(x, edge) {
 	const cell = (p, id, lbl) => p ? `<div><img src="${esc(p.src)}" alt="Photo : ${esc(nm(IDX.node.get(id)))}" width="186" height="124" loading="lazy"><small>${lbl}</small></div>` : `<div class="none"><small>${lbl}</small></div>`;
 	return `<figure class="photo pair">${x.source === x.target ? cell(a, x.source, "Position") : cell(a, x.source, "Départ") + cell(b, x.target, "Arrivée")}<figcaption><span>${photoCredit()}</span></figcaption></figure>`;
 }
+// Animations 3D (GrappleMap, domaine public) et vidéos de référence
+let gmPlayer = null;
+const MEDIA = { node: "photo", edge: "3d" };
+function gmOf(id, edge) {
+	const G = window.ROLLDEX_GM;
+	if (!G || !window.RolldexGM) return null;
+	const it = (edge ? G.edges : G.nodes)[id];
+	return it && (it.frames || it.f) ? it : null;
+}
+const YT = /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}(&t=\d+s)?$/;
+function gmColors(toi) {
+	return () => {
+		const T = theme(), dark = isDark();
+		return { mat: mix(T.surface, T.ink, dark ? .07 : .04), matLine: mix(T.surface, T.ink, dark ? .15 : .1), shadow: dark ? "rgba(0,0,0,.35)" : "rgba(16,24,32,.09)",
+			toi: toi === null || toi === undefined ? -1 : toi, me: dark ? "#e76624" : "#f47230", meDark: dark ? "#b94c17" : "#d35a1c",
+			other: dark ? "#7d8590" : "#aab2bb", otherDark: dark ? "#59616a" : "#8a939d", edge: T.surface };
+	};
+}
+function mediaHTML(x, edge) {
+	const photo = photoHTML(x, edge), gm = gmOf(x.id, edge), key = edge ? "edge" : "node";
+	let h = "";
+	if (gm && photo) h += `<div class="seg media-tabs"><button type="button" data-media="3d" aria-pressed="${MEDIA[key] === "3d"}">${edge ? "Animation 3D" : "Vue 3D"}</button><button type="button" data-media="photo" aria-pressed="${MEDIA[key] !== "3d"}">${edge ? "Photos" : "Photo"}</button></div>`;
+	if (gm && (!photo || MEDIA[key] === "3d")) {
+		const src = (window.ROLLDEX_GM && window.ROLLDEX_GM.source) || {};
+		const who = gm.toi === null || gm.toi === undefined ? "Rôles symétriques." : edge ? "En orange : toi, qui fais l'action." : "En orange : toi.";
+		const anim = (gm.frames || []).length > 1;
+		h += `<figure class="gm"><div class="gm-stage" id="gm-stage"></div><figcaption>${who} Glisse pour tourner.${anim ? ` <button type="button" class="linkish" id="gm-play">Pause</button>` : ""} <span>${anim ? "Animation" : "Pose"} <a href="${esc(src.site || "https://eelis.net/GrappleMap/")}" target="_blank" rel="noopener noreferrer">GrappleMap</a>, domaine public</span></figcaption></figure>`;
+	} else h += photo;
+	const refs = edge && gm ? (gm.refs || []).filter(r => YT.test(r.url)) : [];
+	if (refs.length) h += `<h4>Vidéos de référence</h4><ul class="vids">${refs.map(r => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▶</span> ${esc(r.label)}</a></li>`).join("")}</ul><p class="src">Citées par GrappleMap ; elles s'ouvrent sur YouTube.</p>`;
+	return h;
+}
+function mountMedia() {
+	if (gmPlayer) { gmPlayer.destroy(); gmPlayer = null; }
+	const st = $("#gm-stage");
+	if (!st || !UI.current) return;
+	const edge = isEdge(UI.current), gm = gmOf(UI.current, edge);
+	if (!gm) return;
+	gmPlayer = window.RolldexGM.mount(st, { frames: gm.frames || gm.f, label: (edge ? "Animation 3D : " : "Pose 3D : ") + nm(ent(UI.current)) }, gmColors(gm.toi));
+	const b = $("#gm-play");
+	if (b && gmPlayer) b.textContent = gmPlayer.playing() ? "Pause" : "Lire";
+}
+// Soumissions : victoires à l'UFC (MMA), par année et par position
+function ufcHTML(x) {
+	const U = window.ROLLDEX_UFC, m = U && U.map && U.map[x.id], t = m && U.tech[m.t];
+	if (!t) return "";
+	const share = Math.round(t.n / U.counted * 1000) / 10;
+	const bins = [];
+	for (let y = U.y0; y <= U.y1; y += 5) { const a = y - U.y0, n = t.years.slice(a, a + 5).reduce((s, v) => s + v, 0); bins.push({ lbl: y + (y < U.y1 ? "–" + String(Math.min(y + 4, U.y1)).slice(2) : ""), n }); }
+	const max = Math.max(1, ...bins.map(b => b.n));
+	const pos = m.p && t.pos[m.p] ? ` · dont <b>${t.pos[m.p]}</b> depuis ${esc(m.p)}` : "";
+	return `<h4>En compétition (MMA)</h4><div class="stats ufc"><p class="ufc-head"><b class="big">${t.n}</b> victoires par ${esc(m.t)} à l'UFC (${U.y0}–${U.y1})${pos}.<br><span>${t.rank === 1 ? "1re" : t.rank + "e"} soumission la plus fréquente · ${share.toLocaleString("fr-FR")} % des victoires par soumission.</span></p>` +
+		`<div class="ufc-bars" role="img" aria-label="Victoires par période de cinq ans">${bins.map(b => `<div class="ub" title="${b.lbl} : ${b.n} victoire${b.n > 1 ? "s" : ""}"><span class="ub-v">${b.n || ""}</span><span class="ub-bar" style="height:${Math.round(b.n / max * 100)}%"></span><span class="ub-l">${b.lbl}</span></div>`).join("")}</div>` +
+		`<p class="src">Résultats <a href="http://ufcstats.com/" target="_blank" rel="noopener noreferrer">UFC Stats</a> (rassemblés par <a href="https://github.com/Greco1899/scrape_ufc_stats" target="_blank" rel="noopener noreferrer">scrape_ufc_stats</a>), comptés par Rolldex. Frappes autorisées en MMA : un repère pour le no-gi, pas une mesure du grappling pur.</p></div>`;
+}
 // Estimations BJJGraph : barres de proportion, avec la source
 function statsHTML(st) {
 	const src = (window.ROLLDEX_EXTRA && window.ROLLDEX_EXTRA.source) || {};
@@ -1124,7 +1294,7 @@ function renderDetails() {
 		const s = IDX.node.get(x.source), t = IDX.node.get(x.target);
 		h += `<div class="route">${posLink(s)}${x.source === x.target ? `<span class="arrow">↻ finit l'échange</span>` : `<span class="arrow">→</span>${posLink(t)}`}</div>`;
 	}
-	h += photoHTML(x, edge);
+	h += mediaHTML(x, edge);
 	if (UI.editing) h += `<div><span class="code-chip" title="À écrire dans une description pour créer un lien">@${esc(id)}</span></div>`;
 	const acts = [];
 	if (edge) { const mine = USER.mine.includes(id); acts.push(`<button type="button" class="btn ${mine ? "" : "primary"}" data-act="toggle-mine"><svg class="i"><use href="#i-${mine ? "x" : "star"}"/></svg>${mine ? "Retirer de mon graphe" : "Ajouter à mon graphe"}</button>`); }
@@ -1140,13 +1310,15 @@ function renderDetails() {
 	h += `<h4>Description</h4><div class="rich" id="d-rich">${richHTML(x.description) || `<p class="hint">Pas encore de description.</p>`}</div>`;
 	if (x.video) h += `<p><a href="${esc(x.video)}" target="_blank" rel="noopener noreferrer">Voir la vidéo ↗</a></p>`;
 	if (edge && x.stats) h += statsHTML(x.stats);
+	if (edge && x.source === x.target) h += ufcHTML(x);
 	if (!edge) {
 		const outs = IDX.out.get(id) || [], ins = IDX.inc.get(id) || [];
 		const vis = visibility();
 		const row = (e, dir) => {
 			const t = typeOf(e), cv = edgeColorValue(e), other = IDX.node.get(dir === "out" ? e.target : e.source);
 			const dim = !vis.shownE.has(e.id) ? ' style="opacity:.5"' : "";
-			return `<button type="button" class="move" data-open="${esc(e.id)}"${dim}><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(nm(e))}</span><span class="to">${e.source === e.target ? (t ? esc(nm(t)) : "") : (dir === "out" ? "→ " : "← ") + esc(nm(other))}</span></button>`;
+			const tags = (gmOf(e.id, true) ? `<span class="mtag" title="Animation 3D">3D</span>` : "");
+			return `<button type="button" class="move" data-open="${esc(e.id)}"${dim}><span class="sw line" style="--sw:${cv ? valColors(cv).line : "var(--ink-soft)"}"></span><span class="t">${esc(nm(e))}${tags}</span><span class="to">${e.source === e.target ? (t ? esc(nm(t)) : "") : (dir === "out" ? "→ " : "← ") + esc(nm(other))}</span></button>`;
 		};
 		const subs = outs.filter(e => e.source === e.target), moves = outs.filter(e => e.source !== e.target);
 		if (moves.length) h += `<h4>Depuis cette position · ${moves.length}</h4><div class="moves">${moves.map(e => row(e, "out")).join("")}</div>`;
@@ -1155,9 +1327,12 @@ function renderDetails() {
 	}
 	if (vals.length) h += `<h4>Détail des attributs</h4>${vals.map(m => `<div class="vcard" style="--vc:${valColors(m.value).stroke}"><b>${esc(m.value.title)}</b><small>${esc(m.attr.name)}</small>${m.value.description ? `<div>${esc(m.value.description)}</div>` : ""}</div>`).join("")}`;
 	const body = $("#d-body");
+	const keepScroll = renderDetails.keep === id ? body.scrollTop : 0;
 	body.innerHTML = h;
 	glossarize($("#d-rich"));
-	body.scrollTop = 0;
+	mountMedia();
+	body.scrollTop = keepScroll;
+	renderDetails.keep = null;
 }
 
 // ============================================================
@@ -1680,6 +1855,11 @@ function bind() {
 		else if (act === "data") { $("#export-txt").value = JSON.stringify(DATA, null, 1); $("#import-txt").value = ""; $("#dlg-data").showModal(); }
 	});
 	$("#d-body").addEventListener("click", ev => { const l = ev.target.closest("[data-label]"); if (l) toggleLabel(UI.current, l.dataset.label); });
+	$("#d-body").addEventListener("click", ev => {
+		const m = ev.target.closest("[data-media]");
+		if (m && UI.current) { MEDIA[isEdge(UI.current) ? "edge" : "node"] = m.dataset.media === "3d" ? "3d" : "photo"; renderDetails.keep = UI.current; renderDetails(); return; }
+		if (ev.target.closest("#gm-play") && gmPlayer) { const on = gmPlayer.toggle(); ev.target.closest("#gm-play").textContent = on ? "Pause" : "Lire"; }
+	});
 	$("#d-close").addEventListener("click", closeDetails);
 	$("#d-back").addEventListener("click", () => { if (UI.histIdx > 0) { UI.histIdx--; openDetails(UI.hist[UI.histIdx], { push: false }); } });
 	$("#d-fwd").addEventListener("click", () => { if (UI.histIdx < UI.hist.length - 1) { UI.histIdx++; openDetails(UI.hist[UI.histIdx], { push: false }); } });
